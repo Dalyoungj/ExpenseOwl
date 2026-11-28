@@ -342,7 +342,7 @@
                 item.innerHTML = `
                     <div class="category-handle-area">
                         <span class="drag-handle"><i class="fa-solid fa-grip-lines"></i></span>
-                        <span>${category}</span>
+                        <span>${escapeHTML(category)}</span>
                     </div>
                     <button class="delete-button" onclick="removeCategory(${index})">
                         <i class="fa-solid fa-times"></i>
@@ -465,13 +465,13 @@
             const ruleSelect = document.getElementById('newRuleCategory');
             
             filterSelect.innerHTML = '<option value="">-- Select a Category --</option>' +
-                categories.map(c => `<option value="${c}">${c}</option>`).join('');
+                categories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
             
             addSelect.innerHTML = '<option value="">Select Category</option>' +
-                categories.map(c => `<option value="${c}">${c}</option>`).join('');
+                categories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
             
             ruleSelect.innerHTML = '<option value="">Select Category</option>' +
-                categories.map(c => `<option value="${c}">${c}</option>`).join('');
+                categories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
         }
 
         async function fetchSubCategories() {
@@ -530,12 +530,12 @@
                         const item = document.createElement('div');
                         item.className = 'subcategory-item';
                         item.innerHTML = `
-                            <span>${sub}</span>
+                            <span>${escapeHTML(sub)}</span>
                             <div class="subcategory-actions">
-                                <button class="edit-button" onclick="showRenameSubCategoryDialog('${category}', '${sub}')">
+                                <button class="edit-button" data-category="${escapeHTML(category)}" data-sub="${escapeHTML(sub)}" onclick="showRenameSubCategoryDialog(this.dataset.category, this.dataset.sub)">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <button class="delete-button" onclick="removeSubCategory('${category}', '${sub}')">
+                                <button class="delete-button" data-category="${escapeHTML(category)}" data-sub="${escapeHTML(sub)}" onclick="removeSubCategory(this.dataset.category, this.dataset.sub)">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </div>
@@ -665,11 +665,11 @@
                 item.innerHTML = `
                     <div class="mapping-rule-details">
                         <div class="mapping-rule-pattern">
-                            <strong>Pattern:</strong> "${rule.pattern}" 
-                            <span class="mapping-rule-badge">${rule.matchType}</span>
+                            <strong>Pattern:</strong> "${escapeHTML(rule.pattern)}" 
+                            <span class="mapping-rule-badge">${escapeHTML(rule.matchType)}</span>
                         </div>
                         <div class="mapping-rule-target">
-                            <strong>→</strong> ${rule.category} / ${rule.subCategory}
+                            <strong>→</strong> ${escapeHTML(rule.category)} / ${escapeHTML(rule.subCategory)}
                         </div>
                     </div>
                     <button class="delete-button" onclick="removeMappingRule(${index})">
@@ -951,14 +951,14 @@
                     <tbody>
                         ${recurring.map(r => `
                             <tr>
-                                <td>${r.name}</td>
+                                <td>${escapeHTML(r.name)}</td>
                                 <td>${formatCurrency(r.amount)}</td>
-                                <td>${r.category}</td>
+                                <td>${escapeHTML(r.category)}</td>
                                 <td>${r.interval.charAt(0).toUpperCase() + r.interval.slice(1)}</td>
                                 <td>${findNextOccurrence(r)}</td>
                                 <td>
-                                    <button class="edit-button" onclick="showRecurringEditModal('${r.id}')"><i class="fa-solid fa-pen-to-square"></i></button>
-                                    <button class="delete-button" onclick="showRecurringDeleteModal('${r.id}')"><i class="fa-solid fa-trash-can"></i></button>
+                                    <button class="edit-button" data-id="${escapeHTML(r.id)}" onclick="showRecurringEditModal(this.dataset.id)"><i class="fa-solid fa-pen-to-square"></i></button>
+                                    <button class="delete-button" data-id="${escapeHTML(r.id)}" onclick="showRecurringDeleteModal(this.dataset.id)"><i class="fa-solid fa-trash-can"></i></button>
                                 </td>
                             </tr>
                         `).join('')}
@@ -1163,8 +1163,8 @@
                 await fetchMappingRules();
                 populateCurrencySelect();
                 populateStartDateInput();
-                document.getElementById('recurringCategory').innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
-                document.getElementById('editRecurringCategory').innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
+                document.getElementById('recurringCategory').innerHTML = categories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+                document.getElementById('editRecurringCategory').innerHTML = categories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
                 renderRecurringExpenses(recurringExpenses);
 
                 createTagInput('tags-input', 'selected-tags', 'tags-dropdown', addFormSelectedTags);

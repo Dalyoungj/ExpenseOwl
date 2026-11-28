@@ -202,6 +202,8 @@ func (h *Handler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		
+		category = storage.SanitizeString(category)
+
 		// If still no category, skip this row
 		if category == "" {
 			log.Printf("Warning: Skipping row %d due to missing category\n", i+2)
@@ -244,6 +246,8 @@ func (h *Handler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		
+		subCategory = storage.SanitizeString(subCategory)
+
 		// If we have a subcategory, validate and track it
 		if subCategory != "" {
 			// Validate subcategory against category
@@ -388,7 +392,12 @@ func (h *Handler) ImportOldCSV(w http.ResponseWriter, r *http.Request) {
 			skippedCount++
 			continue
 		}
-		category := strings.TrimSpace(record[colMap["category"]])
+		category := storage.SanitizeString(record[colMap["category"]])
+		if category == "" {
+			log.Printf("Warning: Skipping row %d due to missing category\n", i+2)
+			skippedCount++
+			continue
+		}
 		if _, ok := categorySet[strings.ToLower(category)]; !ok {
 			newCategories = append(newCategories, category)
 			categorySet[strings.ToLower(category)] = true // Add to set to handle duplicates in the same file

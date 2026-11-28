@@ -180,6 +180,7 @@ func (h *Handler) AddExpense(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 		return
 	}
+	expense.ID = "" // IDs are always generated server-side
 	if expense.Date.IsZero() {
 		expense.Date = time.Now()
 	}
@@ -288,6 +289,7 @@ func (h *Handler) AddRecurringExpense(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 		return
 	}
+	re.ID = "" // IDs are always generated server-side
 	if err := h.storage.AddRecurringExpense(re); err != nil {
 		writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: "Failed to add recurring expense"})
 		log.Printf("API ERROR: Failed to add recurring expense: %v\n", err)
@@ -409,7 +411,7 @@ func (h *Handler) AddSubCategory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "subCategory cannot be empty or contain only invalid characters"})
 		return
 	}
-	if err := h.storage.AddSubCategory(payload.Category, sanitized); err != nil {
+	if err := h.storage.AddSubCategory(storage.SanitizeString(payload.Category), sanitized); err != nil {
 		writeJSON(w, http.StatusInternalServerError, ErrorResponse{Error: err.Error()})
 		log.Printf("API ERROR: Failed to add subcategory: %v\n", err)
 		return
@@ -511,7 +513,10 @@ func (h *Handler) UpdateSubCategoryMappings(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// Validate mapping rules
-	for i, rule := range rules {
+	for i := range rules {
+		rules[i].Category = storage.SanitizeString(rules[i].Category)
+		rules[i].SubCategory = storage.SanitizeString(rules[i].SubCategory)
+		rule := rules[i]
 		if rule.Pattern == "" {
 			writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("mapping rule %d: pattern is required", i)})
 			return

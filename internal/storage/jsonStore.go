@@ -19,7 +19,8 @@ type jsonStore struct {
 	configPath string
 	filePath   string
 	mu         sync.RWMutex
-	defaults   map[string]string // allows reusing defaults without querying for config
+	// default currency for expenses that omit one; loaded from config at startup
+	defaultCurrency currencyDefault
 }
 
 type expensesFileData struct {
@@ -64,11 +65,16 @@ func InitializeJsonStore(baseConfig SystemConfig) (*jsonStore, error) {
 		log.Println("Found existing expense storage config")
 	}
 
-	return &jsonStore{
+	store := &jsonStore{
 		configPath: configPath,
 		filePath:   filePath,
-		defaults:   map[string]string{},
-	}, nil
+	}
+	config, err := store.readConfigFile(configPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read config file: %v", err)
+	}
+	store.defaultCurrency.set(config.Currency)
+	return store, nil
 }
 
 // primitive methods
@@ -171,8 +177,11 @@ func (s *jsonStore) UpdateCurrency(currency string) error {
 		return fmt.Errorf("failed to read config file: %v", err)
 	}
 	data.Currency = currency
-	s.defaults["currency"] = currency
-	return s.writeConfigFile(s.configPath, data)
+	if err := s.writeConfigFile(s.configPath, data); err != nil {
+		return err
+	}
+	s.defaultCurrency.set(currency)
+	return nil
 }
 
 func (s *jsonStore) GetStartDate() (int, error) {
@@ -194,7 +203,6 @@ func (s *jsonStore) UpdateStartDate(startDate int) error {
 		return fmt.Errorf("failed to read config file: %v", err)
 	}
 	data.StartDate = startDate
-	s.defaults["start_date"] = fmt.Sprintf("%d", startDate)
 	return s.writeConfigFile(s.configPath, data)
 }
 
@@ -230,7 +238,7 @@ func (s *jsonStore) AddRecurringExpense(recurringExpense RecurringExpense) error
 		recurringExpense.ID = uuid.New().String()
 	}
 	if recurringExpense.Currency == "" {
-		recurringExpense.Currency = s.defaults["currency"]
+		recurringExpense.Currency = s.defaultCurrency.get()
 	}
 	config.RecurringExpenses = append(config.RecurringExpenses, recurringExpense)
 	if err := s.writeConfigFile(s.configPath, config); err != nil {
@@ -294,7 +302,7 @@ func (s *jsonStore) UpdateRecurringExpense(id string, recurringExpense Recurring
 		if r.ID == id {
 			recurringExpense.ID = id // Ensure ID is preserved
 			if recurringExpense.Currency == "" {
-				recurringExpense.Currency = s.defaults["currency"]
+				recurringExpense.Currency = s.defaultCurrency.get()
 			}
 			config.RecurringExpenses[i] = recurringExpense
 			found = true
@@ -397,7 +405,7 @@ func (s *jsonStore) AddExpense(expense Expense) error {
 		expense.ID = uuid.New().String()
 	}
 	if expense.Currency == "" {
-		expense.Currency = s.defaults["currency"]
+		expense.Currency = s.defaultCurrency.get()
 	}
 	if expense.Date.IsZero() {
 		expense.Date = time.Now()
@@ -415,7 +423,7 @@ func (s *jsonStore) RemoveExpense(id string) error {
 		return fmt.Errorf("failed to read storage file: %v", err)
 	}
 	found := false
-	newExpenses := make([]Expense, 0, len(data.Expenses)-1)
+	newExpenses := make([]Expense, 0, len(data.Expenses))
 	for _, exp := range data.Expenses {
 		if exp.ID != id {
 			newExpenses = append(newExpenses, exp)
@@ -488,7 +496,7 @@ func (s *jsonStore) UpdateExpense(id string, expense Expense) error {
 			data.Expenses[i] = expense
 			data.Expenses[i].ID = id
 			if data.Expenses[i].Currency == "" {
-				data.Expenses[i].Currency = s.defaults["currency"]
+				data.Expenses[i].Currency = s.defaultCurrency.get()
 			}
 			found = true
 			break

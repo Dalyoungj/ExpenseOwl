@@ -15,8 +15,9 @@ import (
 
 // databaseStore implements the Storage interface for PostgreSQL.
 type databaseStore struct {
-	db       *sql.DB
-	defaults map[string]string // allows reusing defaults without querying for config
+	db *sql.DB
+	// default currency for expenses that omit one; loaded from config at startup
+	defaultCurrency currencyDefault
 }
 
 // SQL queries as constants for reusability and clarity.
@@ -28,7 +29,7 @@ const (
 		name VARCHAR(255) NOT NULL,
 		category VARCHAR(255) NOT NULL,
 		subcategory VARCHAR(255),
-		amount NUMERIC(10, 2) NOT NULL,
+		amount NUMERIC(15, 2) NOT NULL,
 		currency VARCHAR(3) NOT NULL,
 		date TIMESTAMPTZ NOT NULL,
 		tags TEXT
@@ -38,7 +39,7 @@ const (
 	CREATE TABLE IF NOT EXISTS recurring_expenses (
 		id VARCHAR(36) PRIMARY KEY,
 		name VARCHAR(255) NOT NULL,
-		amount NUMERIC(10, 2) NOT NULL,
+		amount NUMERIC(15, 2) NOT NULL,
 		currency VARCHAR(3) NOT NULL,
 		category VARCHAR(255) NOT NULL,
 		start_date TIMESTAMPTZ NOT NULL,
@@ -72,7 +73,13 @@ func InitializePostgresStore(baseConfig SystemConfig) (Storage, error) {
 	if err := createTables(db); err != nil {
 		return nil, fmt.Errorf("failed to create database tables: %v", err)
 	}
-	return &databaseStore{db: db, defaults: map[string]string{}}, nil
+	store := &databaseStore{db: db}
+	config, err := store.GetConfig() // creates the default config row if missing
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %v", err)
+	}
+	store.defaultCurrency.set(config.Currency)
+	return store, nil
 }
 
 func makeDBURL(baseConfig SystemConfig) string {
@@ -89,10 +96,37 @@ func createTables(db *sql.DB) error {
 	if err := migrateSubCategorySupport(db); err != nil {
 		return err
 	}
+	if err := migrateAmountPrecision(db); err != nil {
+		return err
+	}
 	return nil
 }
 
 // migrateSubCategorySupport adds subcategory columns to existing tables if they don't exist
+// migrateAmountPrecision widens amount columns from NUMERIC(10,2) (max 99,999,999.99)
+// to NUMERIC(15,2) so that large amounts (e.g. in KRW, JPY, VND) can be stored.
+// Increasing precision with the same scale doesn't rewrite the table in PostgreSQL.
+func migrateAmountPrecision(db *sql.DB) error {
+	for _, table := range []string{"expenses", "recurring_expenses"} {
+		var precision sql.NullInt64
+		err := db.QueryRow(`
+			SELECT numeric_precision FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'amount'
+		`, table).Scan(&precision)
+		if err != nil {
+			return fmt.Errorf("failed to check amount precision for %s: %v", table, err)
+		}
+		if precision.Valid && precision.Int64 >= 15 {
+			continue
+		}
+		if _, err := db.Exec(fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN amount TYPE NUMERIC(15, 2)`, table)); err != nil {
+			return fmt.Errorf("failed to widen amount column for %s: %v", table, err)
+		}
+		log.Printf("Widened %s.amount to NUMERIC(15, 2)\n", table)
+	}
+	return nil
+}
+
 func migrateSubCategorySupport(db *sql.DB) error {
 	// Check if subcategory column exists in expenses table
 	var columnExists bool
@@ -185,10 +219,11 @@ func (s *databaseStore) saveConfig(config *Config) error {
 			subcategories = EXCLUDED.subcategories,
 			subcategory_mappings = EXCLUDED.subcategory_mappings;
 	`
-	_, err = s.db.Exec(query, string(categoriesJSON), config.Currency, config.StartDate, string(subCategoriesJSON), string(subCategoryMapJSON))
-	s.defaults["currency"] = config.Currency
-	s.defaults["start_date"] = fmt.Sprintf("%d", config.StartDate)
-	return err
+	if _, err := s.db.Exec(query, string(categoriesJSON), config.Currency, config.StartDate, string(subCategoriesJSON), string(subCategoryMapJSON)); err != nil {
+		return err
+	}
+	s.defaultCurrency.set(config.Currency)
+	return nil
 }
 
 func (s *databaseStore) updateConfig(updater func(c *Config) error) error {
@@ -311,7 +346,7 @@ func scanExpense(scanner interface{ Scan(...any) error }) (Expense, error) {
 	var tagsStr sql.NullString
 	var recurringID sql.NullString
 	var subCategory sql.NullString
-	err := scanner.Scan(&expense.ID, &recurringID, &expense.Name, &expense.Category, &subCategory, &expense.Amount, &expense.Date, &tagsStr)
+	err := scanner.Scan(&expense.ID, &recurringID, &expense.Name, &expense.Category, &subCategory, &expense.Amount, &expense.Currency, &expense.Date, &tagsStr)
 	if err != nil {
 		return Expense{}, err
 	}
@@ -330,7 +365,7 @@ func scanExpense(scanner interface{ Scan(...any) error }) (Expense, error) {
 }
 
 func (s *databaseStore) GetAllExpenses() ([]Expense, error) {
-	query := `SELECT id, recurring_id, name, category, subcategory, amount, date, tags FROM expenses ORDER BY date DESC`
+	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags FROM expenses ORDER BY date DESC`
 	rows, err := s.db.Query(query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query expenses: %v", err)
@@ -349,7 +384,7 @@ func (s *databaseStore) GetAllExpenses() ([]Expense, error) {
 }
 
 func (s *databaseStore) GetExpense(id string) (Expense, error) {
-	query := `SELECT id, recurring_id, name, category, subcategory, amount, date, tags FROM expenses WHERE id = $1`
+	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags FROM expenses WHERE id = $1`
 	expense, err := scanExpense(s.db.QueryRow(query, id))
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -390,7 +425,7 @@ func (s *databaseStore) AddExpense(expense Expense) error {
 		expense.ID = uuid.New().String()
 	}
 	if expense.Currency == "" {
-		expense.Currency = s.defaults["currency"]
+		expense.Currency = s.defaultCurrency.get()
 	}
 	if expense.Date.IsZero() {
 		expense.Date = time.Now()
@@ -414,7 +449,7 @@ func (s *databaseStore) UpdateExpense(id string, expense Expense) error {
 	}
 	// TODO: revisit to maybe remove this later, might not be a good default for update
 	if expense.Currency == "" {
-		expense.Currency = s.defaults["currency"]
+		expense.Currency = s.defaultCurrency.get()
 	}
 	query := `
 		UPDATE expenses
@@ -510,7 +545,7 @@ func (s *databaseStore) GetRecurringExpenses() ([]RecurringExpense, error) {
 }
 
 func (s *databaseStore) GetRecurringExpense(id string) (RecurringExpense, error) {
-	query := `SELECT id, name, amount, category, start_date, interval, occurrences, tags FROM recurring_expenses WHERE id = $1`
+	query := `SELECT id, name, amount, currency, category, start_date, interval, occurrences, tags FROM recurring_expenses WHERE id = $1`
 	re, err := scanRecurringExpense(s.db.QueryRow(query, id))
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -532,7 +567,7 @@ func (s *databaseStore) AddRecurringExpense(recurringExpense RecurringExpense) e
 		recurringExpense.ID = uuid.New().String()
 	}
 	if recurringExpense.Currency == "" {
-		recurringExpense.Currency = s.defaults["currency"]
+		recurringExpense.Currency = s.defaultCurrency.get()
 	}
 	tagsJSON, _ := json.Marshal(recurringExpense.Tags)
 	ruleQuery := `
@@ -573,7 +608,7 @@ func (s *databaseStore) UpdateRecurringExpense(id string, recurringExpense Recur
 	defer tx.Rollback()
 	recurringExpense.ID = id // Ensure ID is preserved
 	if recurringExpense.Currency == "" {
-		recurringExpense.Currency = s.defaults["currency"]
+		recurringExpense.Currency = s.defaultCurrency.get()
 	}
 	tagsJSON, _ := json.Marshal(recurringExpense.Tags)
 	ruleQuery := `
@@ -653,60 +688,74 @@ func (s *databaseStore) RemoveRecurringExpense(id string, removeAll bool) error 
 }
 
 func generateExpensesFromRecurring(recExp RecurringExpense, fromToday bool) []Expense {
-	var expenses []Expense
-	currentDate := recExp.StartDate
-	today := time.Now()
-	occurrencesToGenerate := recExp.Occurrences
+	return generateExpensesFromRecurringAt(recExp, fromToday, time.Now())
+}
+
+// generateExpensesFromRecurringAt is generateExpensesFromRecurring with an explicit "today" (for testing).
+// Every occurrence is computed from StartDate (not from the previous occurrence), so
+// month-end dates don't drift: Jan 31 -> Feb 28 -> Mar 31 -> Apr 30, not Jan 31 -> Mar 3 -> Apr 3.
+func generateExpensesFromRecurringAt(recExp RecurringExpense, fromToday bool, today time.Time) []Expense {
+	n := 0
 	if fromToday {
-		for currentDate.Before(today) && (recExp.Occurrences == 0 || occurrencesToGenerate > 0) {
-			switch recExp.Interval {
-			case "daily":
-				currentDate = currentDate.AddDate(0, 0, 1)
-			case "weekly":
-				currentDate = currentDate.AddDate(0, 0, 7)
-			case "monthly":
-				currentDate = currentDate.AddDate(0, 1, 0)
-			case "yearly":
-				currentDate = currentDate.AddDate(1, 0, 0)
-			default:
-				return expenses // Stop if interval is invalid
+		// skip occurrences in the past; they are kept as-is by the caller
+		for n < recExp.Occurrences {
+			date, ok := recurringOccurrenceDate(recExp.StartDate, recExp.Interval, n)
+			if !ok {
+				return nil
 			}
-			if recExp.Occurrences > 0 {
-				occurrencesToGenerate--
+			if !date.Before(today) {
+				break
 			}
+			n++
 		}
 	}
-	limit := occurrencesToGenerate
-	// if recExp.Occurrences == 0 {
-	// 	limit = 2000 // Heuristic for "indefinite"
-	// }
 
-	for range limit {
-		expense := Expense{
+	var expenses []Expense
+	for ; n < recExp.Occurrences; n++ {
+		date, ok := recurringOccurrenceDate(recExp.StartDate, recExp.Interval, n)
+		if !ok {
+			return expenses // Stop if interval is invalid
+		}
+		expenses = append(expenses, Expense{
 			ID:          uuid.New().String(),
 			RecurringID: recExp.ID,
 			Name:        recExp.Name,
 			Category:    recExp.Category,
 			Amount:      recExp.Amount,
 			Currency:    recExp.Currency,
-			Date:        currentDate,
+			Date:        date,
 			Tags:        recExp.Tags,
-		}
-		expenses = append(expenses, expense)
-		switch recExp.Interval {
-		case "daily":
-			currentDate = currentDate.AddDate(0, 0, 1)
-		case "weekly":
-			currentDate = currentDate.AddDate(0, 0, 7)
-		case "monthly":
-			currentDate = currentDate.AddDate(0, 1, 0)
-		case "yearly":
-			currentDate = currentDate.AddDate(1, 0, 0)
-		default:
-			return expenses
-		}
+		})
 	}
 	return expenses
+}
+
+// recurringOccurrenceDate returns the n-th (0-based) occurrence date starting from start.
+func recurringOccurrenceDate(start time.Time, interval string, n int) (time.Time, bool) {
+	switch interval {
+	case "daily":
+		return start.AddDate(0, 0, n), true
+	case "weekly":
+		return start.AddDate(0, 0, 7*n), true
+	case "monthly":
+		return addMonthsClamped(start, n), true
+	case "yearly":
+		return addMonthsClamped(start, 12*n), true
+	default:
+		return time.Time{}, false
+	}
+}
+
+// addMonthsClamped adds months to t, clamping the day to the last day of the
+// target month instead of overflowing into the next one (unlike time.AddDate).
+func addMonthsClamped(t time.Time, months int) time.Time {
+	first := time.Date(t.Year(), t.Month()+time.Month(months), 1, t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), t.Location())
+	lastDay := first.AddDate(0, 1, -1).Day()
+	day := t.Day()
+	if day > lastDay {
+		day = lastDay
+	}
+	return time.Date(first.Year(), first.Month(), day, t.Hour(), t.Minute(), t.Second(), t.Nanosecond(), t.Location())
 }
 
 // SubCategory Management

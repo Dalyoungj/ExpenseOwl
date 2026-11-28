@@ -63,25 +63,16 @@ func (h *Handler) GetTRMNLData(w http.ResponseWriter, r *http.Request) {
 
 	// Calculate current month range based on start date
 	now := time.Now()
-	var monthStart, monthEnd time.Time
-
-	if now.Day() >= startDate {
-		// Current period: startDate of this month to startDate-1 of next month
-		monthStart = time.Date(now.Year(), now.Month(), startDate, 0, 0, 0, 0, time.UTC)
-		monthEnd = time.Date(now.Year(), now.Month()+1, startDate, 0, 0, 0, 0, time.UTC)
-	} else {
-		// Current period: startDate of last month to startDate-1 of this month
-		monthStart = time.Date(now.Year(), now.Month()-1, startDate, 0, 0, 0, 0, time.UTC)
-		monthEnd = time.Date(now.Year(), now.Month(), startDate, 0, 0, 0, 0, time.UTC)
-	}
+	year, month := currentPeriodAnchor(now, startDate)
+	monthStart, monthEnd := periodBounds(year, month, startDate)
 
 	// Calculate totals and category breakdown for current month
 	var totalIncome, totalExpenses float64
 	categoryTotals := make(map[string]float64)
 
 	for _, expense := range expenses {
-		// Check if expense is in current period
-		if expense.Date.Before(monthStart) || expense.Date.After(monthEnd) {
+		// Check if expense is in current period [monthStart, monthEnd)
+		if !inPeriod(expense.Date, monthStart, monthEnd) {
 			continue
 		}
 
@@ -155,30 +146,23 @@ func getTopCategories(categoryTotals map[string]float64, totalExpenses float64, 
 
 // calculateMonthlyTrend calculates income, expenses, and balance for the last N months
 func calculateMonthlyTrend(expenses []storage.Expense, startDate int, months int) []MonthlyData {
-	now := time.Now()
+	return calculateMonthlyTrendAt(expenses, startDate, months, time.Now())
+}
+
+// calculateMonthlyTrendAt is calculateMonthlyTrend with an explicit "now" (for testing)
+func calculateMonthlyTrendAt(expenses []storage.Expense, startDate int, months int, now time.Time) []MonthlyData {
 	trend := make([]MonthlyData, 0, months)
+	curYear, curMonth := currentPeriodAnchor(now, startDate)
 
-	// Calculate for each of the last N months
+	// Calculate for each of the last N periods, stepping by calendar month
+	// (not now.AddDate, which overflows on the 29th-31st, e.g. Mar 31 - 1 month = Mar 3)
 	for i := months - 1; i >= 0; i-- {
-		var monthStart, monthEnd time.Time
-
-		// Calculate the target month (going back i months from now)
-		targetDate := now.AddDate(0, -i, 0)
-
-		if targetDate.Day() >= startDate {
-			// Period: startDate of target month to startDate-1 of next month
-			monthStart = time.Date(targetDate.Year(), targetDate.Month(), startDate, 0, 0, 0, 0, time.UTC)
-			monthEnd = time.Date(targetDate.Year(), targetDate.Month()+1, startDate, 0, 0, 0, 0, time.UTC)
-		} else {
-			// Period: startDate of previous month to startDate-1 of target month
-			monthStart = time.Date(targetDate.Year(), targetDate.Month()-1, startDate, 0, 0, 0, 0, time.UTC)
-			monthEnd = time.Date(targetDate.Year(), targetDate.Month(), startDate, 0, 0, 0, 0, time.UTC)
-		}
+		monthStart, monthEnd := periodBounds(curYear, curMonth-time.Month(i), startDate)
 
 		// Calculate totals for this month
 		var income, expenseTotal float64
 		for _, expense := range expenses {
-			if expense.Date.Before(monthStart) || expense.Date.After(monthEnd) {
+			if !inPeriod(expense.Date, monthStart, monthEnd) {
 				continue
 			}
 
@@ -221,4 +205,40 @@ func filterExpensesByCategories(expenses []storage.Expense, categories []string)
 	}
 
 	return filtered
+}
+
+// dayInMonth returns the given day of (year, month) at 00:00 UTC, clamped to the
+// last day of that month (e.g. day 31 in February -> Feb 28/29).
+// month may be out of range (0, -1, 13, ...); it is normalized like time.Date.
+func dayInMonth(year int, month time.Month, day int) time.Time {
+	first := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	lastDay := first.AddDate(0, 1, -1).Day()
+	if day > lastDay {
+		day = lastDay
+	}
+	if day < 1 {
+		day = 1
+	}
+	return time.Date(first.Year(), first.Month(), day, 0, 0, 0, 0, time.UTC)
+}
+
+// periodBounds returns the [start, end) range of the budgeting period that
+// begins in (year, month) on startDate.
+func periodBounds(year int, month time.Month, startDate int) (time.Time, time.Time) {
+	return dayInMonth(year, month, startDate), dayInMonth(year, month+1, startDate)
+}
+
+// currentPeriodAnchor returns the (year, month) in which the period containing now begins.
+func currentPeriodAnchor(now time.Time, startDate int) (int, time.Month) {
+	year, month := now.Year(), now.Month()
+	if now.Day() < dayInMonth(year, month, startDate).Day() {
+		prev := time.Date(year, month-1, 1, 0, 0, 0, 0, time.UTC)
+		return prev.Year(), prev.Month()
+	}
+	return year, month
+}
+
+// inPeriod reports whether t falls in [start, end)
+func inPeriod(t, start, end time.Time) bool {
+	return !t.Before(start) && t.Before(end)
 }

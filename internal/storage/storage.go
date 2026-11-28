@@ -5,8 +5,31 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
+
+// currencyDefault caches the configured currency, used to fill in expenses that
+// omit one. It is safe for concurrent use by multiple HTTP handlers.
+type currencyDefault struct {
+	mu    sync.RWMutex
+	value string
+}
+
+func (c *currencyDefault) get() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.value == "" {
+		return "usd"
+	}
+	return c.value
+}
+
+func (c *currencyDefault) set(currency string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.value = currency
+}
 
 // Storage interface for all storage types
 type Storage interface {
@@ -195,6 +218,7 @@ func (e *Expense) Validate() error {
 	if e.Name == "" {
 		return fmt.Errorf("expense 'name' cannot be empty")
 	}
+	e.Category = SanitizeString(e.Category)
 	if e.Category == "" {
 		return fmt.Errorf("expense 'category' cannot be empty")
 	}
@@ -229,6 +253,7 @@ func (e *RecurringExpense) Validate() error {
 	if e.Name == "" {
 		return fmt.Errorf("recurring expense 'name' cannot be empty")
 	}
+	e.Category = SanitizeString(e.Category)
 	if e.Category == "" {
 		return fmt.Errorf("recurring expense 'category' cannot be empty")
 	}

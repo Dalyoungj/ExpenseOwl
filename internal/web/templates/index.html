@@ -478,7 +478,7 @@
                     item.innerHTML = `
                         <div class="color-box" style="background-color: ${color}"></div>
                         <div class="legend-text" style="${textCursor} flex: 1;">
-                            <span>${category}${percentage}</span>
+                            <span>${escapeHTML(category)}${percentage}</span>
                             <span class="amount">${amount}</span>
                         </div>
                         <button class="legend-toggle-btn" title="${buttonTitle}">${buttonIcon}</button>
@@ -564,7 +564,7 @@
                 const config = await configResponse.json();
                 const categorySelect = document.getElementById('category');
                 categorySelect.innerHTML = config.categories.map(cat => 
-                    `<option value="${cat}">${cat}</option>`
+                    `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`
                 ).join('');
                 currentCurrency = config.currency;
                 startDate = config.startDate;

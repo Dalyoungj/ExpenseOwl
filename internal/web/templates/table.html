@@ -205,7 +205,7 @@
                                     <button class="edit-button" onclick="editExpenseByIndex(${index})">
                                         <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
-                                    <button class="delete-button" onclick="handleDeleteClick(event, '${expense.id}')">
+                                    <button class="delete-button" data-id="${escapeHTML(expense.id)}" onclick="handleDeleteClick(event, this.dataset.id)">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </button>
                                 </td>
@@ -437,7 +437,7 @@
                 const config = await configResponse.json();
                 const categorySelect = document.getElementById('category');
                 categorySelect.innerHTML = config.categories.map(cat => 
-                    `<option value="${cat}">${cat}</option>`
+                    `<option value="${escapeHTML(cat)}">${escapeHTML(cat)}</option>`
                 ).join('');
                 currentCurrency = config.currency;
                 startDate = config.startDate;
@@ -512,7 +512,7 @@
         async function confirmDelete() {
             if (!expenseToDelete) return;
             try {
-                const response = await fetch(`/expense/delete?id=${expenseToDelete}`, {
+                const response = await fetch(`/expense/delete?id=${encodeURIComponent(expenseToDelete)}`, {
                     method: 'DELETE'
                 });
                 if (!response.ok) {
@@ -552,7 +552,7 @@
                 tags: Array.from(selectedTags)
             };
             try {
-                const url = editId ? `/expense/edit?id=${editId}` : '/expense';
+                const url = editId ? `/expense/edit?id=${encodeURIComponent(editId)}` : '/expense';
                 const response = await fetch(url, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
