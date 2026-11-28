@@ -145,3 +145,19 @@ func TestCurrencyDefault_Concurrent(t *testing.T) {
 		<-done
 	}
 }
+
+func TestJSONStore_ForeignCurrencyRoundTrip(t *testing.T) {
+	s, err := InitializeJsonStore(SystemConfig{StorageURL: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Expense{Name: "lunch", Category: "Food", Amount: -56.17, Date: utc(2026, 11, 29),
+		OriginalAmount: -50000, OriginalCurrency: "krw", ExchangeRate: 0.0011234}
+	if err := s.AddExpense(in); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := s.GetAllExpenses()
+	if all[0].OriginalAmount != -50000 || all[0].OriginalCurrency != "krw" || all[0].ExchangeRate != 0.0011234 {
+		t.Errorf("foreign fields lost: %+v", all[0])
+	}
+}

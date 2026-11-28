@@ -32,7 +32,10 @@ const (
 		amount NUMERIC(15, 2) NOT NULL,
 		currency VARCHAR(3) NOT NULL,
 		date TIMESTAMPTZ NOT NULL,
-		tags TEXT
+		tags TEXT,
+		original_amount NUMERIC(20, 2),
+		original_currency VARCHAR(3),
+		exchange_rate NUMERIC(20, 10)
 	);`
 
 	createRecurringExpensesTableSQL = `
@@ -99,6 +102,9 @@ func createTables(db *sql.DB) error {
 	if err := migrateAmountPrecision(db); err != nil {
 		return err
 	}
+	if err := migrateForeignCurrency(db); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -125,6 +131,29 @@ func migrateAmountPrecision(db *sql.DB) error {
 		log.Printf("Widened %s.amount to NUMERIC(15, 2)\n", table)
 	}
 	return nil
+}
+
+// migrateForeignCurrency adds columns that record the original amount, currency
+// and exchange rate of expenses entered in a foreign currency.
+func migrateForeignCurrency(db *sql.DB) error {
+	for _, q := range []string{
+		`ALTER TABLE expenses ADD COLUMN IF NOT EXISTS original_amount NUMERIC(20, 2)`,
+		`ALTER TABLE expenses ADD COLUMN IF NOT EXISTS original_currency VARCHAR(3)`,
+		`ALTER TABLE expenses ADD COLUMN IF NOT EXISTS exchange_rate NUMERIC(20, 10)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			return fmt.Errorf("failed to add foreign currency columns: %v", err)
+		}
+	}
+	return nil
+}
+
+// foreignCurrencyArgs returns SQL args for the original_* columns (NULL when not converted)
+func foreignCurrencyArgs(e Expense) (any, any, any) {
+	if e.OriginalCurrency == "" {
+		return nil, nil, nil
+	}
+	return e.OriginalAmount, e.OriginalCurrency, e.ExchangeRate
 }
 
 func migrateSubCategorySupport(db *sql.DB) error {
@@ -346,9 +375,16 @@ func scanExpense(scanner interface{ Scan(...any) error }) (Expense, error) {
 	var tagsStr sql.NullString
 	var recurringID sql.NullString
 	var subCategory sql.NullString
-	err := scanner.Scan(&expense.ID, &recurringID, &expense.Name, &expense.Category, &subCategory, &expense.Amount, &expense.Currency, &expense.Date, &tagsStr)
+	var originalAmount, exchangeRate sql.NullFloat64
+	var originalCurrency sql.NullString
+	err := scanner.Scan(&expense.ID, &recurringID, &expense.Name, &expense.Category, &subCategory, &expense.Amount, &expense.Currency, &expense.Date, &tagsStr, &originalAmount, &originalCurrency, &exchangeRate)
 	if err != nil {
 		return Expense{}, err
+	}
+	if originalCurrency.Valid && originalCurrency.String != "" {
+		expense.OriginalCurrency = originalCurrency.String
+		expense.OriginalAmount = originalAmount.Float64
+		expense.ExchangeRate = exchangeRate.Float64
 	}
 	if recurringID.Valid {
 		expense.RecurringID = recurringID.String
@@ -365,7 +401,7 @@ func scanExpense(scanner interface{ Scan(...any) error }) (Expense, error) {
 }
 
 func (s *databaseStore) GetAllExpenses() ([]Expense, error) {
-	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags FROM expenses ORDER BY date DESC`
+	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags, original_amount, original_currency, exchange_rate FROM expenses ORDER BY date DESC`
 	rows, err := s.db.Query(query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query expenses: %v", err)
@@ -384,7 +420,7 @@ func (s *databaseStore) GetAllExpenses() ([]Expense, error) {
 }
 
 func (s *databaseStore) GetExpense(id string) (Expense, error) {
-	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags FROM expenses WHERE id = $1`
+	query := `SELECT id, recurring_id, name, category, subcategory, amount, currency, date, tags, original_amount, original_currency, exchange_rate FROM expenses WHERE id = $1`
 	expense, err := scanExpense(s.db.QueryRow(query, id))
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -435,10 +471,11 @@ func (s *databaseStore) AddExpense(expense Expense) error {
 		return err
 	}
 	query := `
-		INSERT INTO expenses (id, recurring_id, name, category, subcategory, amount, currency, date, tags)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO expenses (id, recurring_id, name, category, subcategory, amount, currency, date, tags, original_amount, original_currency, exchange_rate)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
-	_, err = s.db.Exec(query, expense.ID, expense.RecurringID, expense.Name, expense.Category, expense.SubCategory, expense.Amount, expense.Currency, expense.Date, string(tagsJSON))
+	origAmount, origCurrency, rate := foreignCurrencyArgs(expense)
+	_, err = s.db.Exec(query, expense.ID, expense.RecurringID, expense.Name, expense.Category, expense.SubCategory, expense.Amount, expense.Currency, expense.Date, string(tagsJSON), origAmount, origCurrency, rate)
 	return err
 }
 
@@ -453,10 +490,12 @@ func (s *databaseStore) UpdateExpense(id string, expense Expense) error {
 	}
 	query := `
 		UPDATE expenses
-		SET name = $1, category = $2, subcategory = $3, amount = $4, currency = $5, date = $6, tags = $7, recurring_id = $8
-		WHERE id = $9
+		SET name = $1, category = $2, subcategory = $3, amount = $4, currency = $5, date = $6, tags = $7, recurring_id = $8,
+			original_amount = $9, original_currency = $10, exchange_rate = $11
+		WHERE id = $12
 	`
-	result, err := s.db.Exec(query, expense.Name, expense.Category, expense.SubCategory, expense.Amount, expense.Currency, expense.Date, string(tagsJSON), expense.RecurringID, id)
+	origAmount, origCurrency, rate := foreignCurrencyArgs(expense)
+	result, err := s.db.Exec(query, expense.Name, expense.Category, expense.SubCategory, expense.Amount, expense.Currency, expense.Date, string(tagsJSON), expense.RecurringID, origAmount, origCurrency, rate, id)
 	if err != nil {
 		return fmt.Errorf("failed to update expense: %v", err)
 	}

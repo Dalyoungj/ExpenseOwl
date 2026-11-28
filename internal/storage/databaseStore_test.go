@@ -125,3 +125,46 @@ func TestPostgres_CurrencyLargeAmountAndRecurringLookup(t *testing.T) {
 		t.Errorf("unexpected recurring expense: %+v", re)
 	}
 }
+
+// Foreign currency details must round-trip through Postgres, and existing DBs
+// must get the new columns.
+func TestPostgres_ForeignCurrencyRoundTrip(t *testing.T) {
+	cfg, _ := pgTestConfig(t)
+	s, err := InitializePostgresStore(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	in := Expense{Name: "lunch", Category: "Food", Amount: -56.17, Currency: "aud", Date: utc(2026, 11, 29),
+		OriginalAmount: -50000, OriginalCurrency: "krw", ExchangeRate: 0.0011234}
+	if err := s.AddExpense(in); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddExpense(Expense{Name: "plain", Category: "Food", Amount: -1, Date: utc(2026, 11, 29)}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.GetAllExpenses()
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Expense{}
+	for _, e := range all {
+		byName[e.Name] = e
+	}
+	got := byName["lunch"]
+	if got.OriginalAmount != -50000 || got.OriginalCurrency != "krw" || got.ExchangeRate != 0.0011234 || got.Amount != -56.17 {
+		t.Errorf("foreign fields lost: %+v", got)
+	}
+	if p := byName["plain"]; p.OriginalCurrency != "" || p.OriginalAmount != 0 || p.ExchangeRate != 0 {
+		t.Errorf("plain expense should have no foreign fields: %+v", p)
+	}
+
+	// editing to base currency clears the fields
+	got.OriginalAmount, got.OriginalCurrency, got.ExchangeRate = 0, "", 0
+	if err := s.UpdateExpense(got.ID, got); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := s.GetExpense(got.ID); e.OriginalCurrency != "" || e.ExchangeRate != 0 {
+		t.Errorf("fields not cleared on update: %+v", e)
+	}
+}

@@ -135,6 +135,11 @@ type Expense struct {
 	Amount      float64   `json:"amount"`
 	Currency    string    `json:"currency"`
 	Date        time.Time `json:"date"`
+	// Set when the expense was entered in a foreign currency and converted into
+	// Currency: Amount = OriginalAmount * ExchangeRate (rounded to 2 decimals)
+	OriginalAmount   float64 `json:"originalAmount,omitempty"`
+	OriginalCurrency string  `json:"originalCurrency,omitempty"`
+	ExchangeRate     float64 `json:"exchangeRate,omitempty"`
 }
 
 func (c *Config) SetBaseConfig() {

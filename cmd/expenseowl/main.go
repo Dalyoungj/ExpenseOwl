@@ -99,6 +99,10 @@ func runServer(port int) {
 	// TRMNL Integration
 	http.HandleFunc("/api/trmnl", handler.GetTRMNLData)
 
+	// Foreign currency conversion
+	http.HandleFunc("/fx/rate", handler.GetExchangeRate)             // GET ?from=krw&date=YYYY-MM-DD
+	http.HandleFunc("/fx/currencies", handler.GetExchangeCurrencies) // GET
+
 	// Monthly Expense Chart API
 	http.HandleFunc("/api/expenses/monthly", handler.GetMonthlyExpenses)
 

@@ -31,7 +31,7 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	defer writer.Flush()
 
 	// Write header
-	headers := []string{"ID", "Name", "Category", "SubCategory", "Amount", "Date", "Tags"}
+	headers := []string{"ID", "Name", "Category", "SubCategory", "Amount", "Date", "Tags", "OriginalAmount", "OriginalCurrency", "ExchangeRate"}
 	if err := writer.Write(headers); err != nil {
 		log.Printf("API ERROR: Failed to write CSV header: %v\n", err)
 		return
@@ -48,6 +48,12 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 			strconv.FormatFloat(expense.Amount, 'f', 2, 64),
 			expense.Date.Format(time.RFC3339),
 			strings.Join(expense.Tags, ","),
+			"", "", "",
+		}
+		if expense.OriginalCurrency != "" {
+			record[7] = strconv.FormatFloat(expense.OriginalAmount, 'f', 2, 64)
+			record[8] = expense.OriginalCurrency
+			record[9] = strconv.FormatFloat(expense.ExchangeRate, 'f', -1, 64)
 		}
 		if err := writer.Write(record); err != nil {
 			log.Printf("API ERROR: Failed to write CSV record for expense ID %s: %v\n", expense.ID, err)
@@ -108,6 +114,9 @@ func (h *Handler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	currencyIdx, currencyExists := colMap["currency"]
 	categoryIdx, categoryExists := colMap["category"]
 	subCategoryIdx, subCategoryExists := colMap["subcategory"]
+	origAmountIdx, origAmountExists := colMap["originalamount"]
+	origCurrencyIdx, origCurrencyExists := colMap["originalcurrency"]
+	rateIdx, rateExists := colMap["exchangerate"]
 
 	currentCategories, err := h.storage.GetCategories()
 	if err != nil {
@@ -279,6 +288,17 @@ func (h *Handler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 			Currency:    localCurrency,
 			Date:        date,
 			Tags:        tags,
+		}
+		// Keep foreign currency details exported by ExpenseOwl (no re-conversion)
+		if origAmountExists && origCurrencyExists && rateExists {
+			origCurrency := strings.ToLower(strings.TrimSpace(record[origCurrencyIdx]))
+			origAmount, errAmount := strconv.ParseFloat(strings.TrimSpace(record[origAmountIdx]), 64)
+			rate, errRate := strconv.ParseFloat(strings.TrimSpace(record[rateIdx]), 64)
+			if origCurrency != "" && slices.Contains(storage.SupportedCurrencies, origCurrency) && errAmount == nil && errRate == nil && rate > 0 {
+				expense.OriginalCurrency = origCurrency
+				expense.OriginalAmount = origAmount
+				expense.ExchangeRate = rate
+			}
 		}
 		if err := expense.Validate(); err != nil {
 			log.Printf("Warning: Skipping row %d due to validation error: %v\n", i+2, err)

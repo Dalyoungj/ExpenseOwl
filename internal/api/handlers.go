@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tanq16/expenseowl/internal/fx"
 	"github.com/tanq16/expenseowl/internal/storage"
 	"github.com/tanq16/expenseowl/internal/web"
 )
@@ -16,12 +17,14 @@ import (
 // Handler holds the storage interface
 type Handler struct {
 	storage storage.Storage
+	fx      fx.Converter
 }
 
 // NewHandler creates a new API handler
 func NewHandler(s storage.Storage) *Handler {
 	return &Handler{
 		storage: s,
+		fx:      fx.NewFrankfurter(),
 	}
 }
 
@@ -172,9 +175,14 @@ func (h *Handler) AddExpense(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, ErrorResponse{Error: "Method not allowed"})
 		return
 	}
-	var expense storage.Expense
-	if err := json.NewDecoder(r.Body).Decode(&expense); err != nil {
+	var req expenseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "Invalid request body"})
+		return
+	}
+	expense := req.Expense
+	if status, err := h.applyForeignCurrency(r, &expense, req.RateDate); err != nil {
+		writeJSON(w, status, ErrorResponse{Error: err.Error()})
 		return
 	}
 	if err := expense.Validate(); err != nil {
@@ -217,9 +225,14 @@ func (h *Handler) EditExpense(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "ID parameter is required"})
 		return
 	}
-	var expense storage.Expense
-	if err := json.NewDecoder(r.Body).Decode(&expense); err != nil {
+	var req expenseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, ErrorResponse{Error: "Invalid request body"})
+		return
+	}
+	expense := req.Expense
+	if status, err := h.applyForeignCurrency(r, &expense, req.RateDate); err != nil {
+		writeJSON(w, status, ErrorResponse{Error: err.Error()})
 		return
 	}
 	if err := expense.Validate(); err != nil {
