@@ -1,4 +1,8 @@
-FROM golang:alpine AS builder
+# Build natively on the build machine and cross-compile for the target platform
+# (e.g. build on an Apple Silicon Mac for an x86_64 Synology NAS without emulation)
+FROM --platform=$BUILDPLATFORM golang:alpine AS builder
+ARG TARGETOS
+ARG TARGETARCH
 
 WORKDIR /app
 
@@ -11,15 +15,16 @@ COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 
 # Build the application with verbose output
-RUN go build -v -o expenseowl ./cmd/expenseowl
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -v -o expenseowl ./cmd/expenseowl
 
 # Use a minimal alpine image for running
 FROM alpine:latest
 
 WORKDIR /app
 
-# Create data directory if not exists
-RUN mkdir -p /app/data
+# Create data directory (WORKDIR avoids a RUN step, so no emulation is needed)
+WORKDIR /app/data
+WORKDIR /app
 
 # Copy the binary from builder
 COPY --from=builder /app/expenseowl .
