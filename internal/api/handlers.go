@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tanq16/expenseowl/internal/storage"
@@ -613,15 +614,16 @@ func (h *Handler) GetMonthlyExpenses(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	categoriesStr := r.URL.Query().Get("categories")
+	// Categories: repeated ?category=A&category=B (preferred; names may contain ',' or '&'),
+	// or the legacy comma-separated ?categories=A,B
 	var filterCategories []string
-	if categoriesStr != "" {
-		filterCategories = []string{}
-		for _, cat := range splitAndTrim(categoriesStr, ",") {
-			if cat != "" {
-				filterCategories = append(filterCategories, cat)
-			}
+	for _, cat := range r.URL.Query()["category"] {
+		if trimmed := strings.TrimSpace(cat); trimmed != "" {
+			filterCategories = append(filterCategories, trimmed)
 		}
+	}
+	if categoriesStr := r.URL.Query().Get("categories"); categoriesStr != "" {
+		filterCategories = append(filterCategories, splitAndTrim(categoriesStr, ",")...)
 	}
 
 	// Get all expenses from storage

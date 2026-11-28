@@ -262,3 +262,46 @@ func TestFilterExpensesByCategories(t *testing.T) {
 		t.Errorf("Expected 0 expenses for non-existent category, got %d", len(filtered))
 	}
 }
+
+// Category names containing '&' or ',' must filter correctly when sent as
+// repeated, URL-encoded ?category= params; legacy ?categories=A,B still works.
+func TestGetMonthlyExpenses_CategoryWithSpecialChars(t *testing.T) {
+	now := time.Now().UTC()
+	mock := &mockStorage{
+		expenses: []storage.Expense{
+			{Name: "a", Category: "Restaurants & takeaway", Amount: -10, Date: now},
+			{Name: "b", Category: "Bills, misc", Amount: -20, Date: now},
+			{Name: "c", Category: "Food", Amount: -40, Date: now},
+		},
+		startDate: 1,
+	}
+	handler := NewHandler(mock)
+
+	total := func(rawQuery string) float64 {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/expenses/monthly?months=1&"+rawQuery, nil)
+		w := httptest.NewRecorder()
+		handler.GetMonthlyExpenses(w, req)
+		var data []MonthlyData
+		if err := json.NewDecoder(w.Body).Decode(&data); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return data[len(data)-1].TotalExpenses
+	}
+
+	cases := []struct {
+		query string
+		want  float64
+	}{
+		{"category=Restaurants%20%26%20takeaway", 10},
+		{"category=Bills%2C%20misc", 20},
+		{"category=Restaurants%20%26%20takeaway&category=Food", 50},
+		{"categories=Food", 40}, // legacy comma-separated form
+		{"", 70},                // no filter
+	}
+	for _, c := range cases {
+		if got := total(c.query); got != c.want {
+			t.Errorf("%q: got %v, want %v", c.query, got, c.want)
+		}
+	}
+}

@@ -979,7 +979,7 @@
         async function confirmRecurringDelete(removeAll) {
             if (!recurringExpenseToDelete) return;
             try {
-                const response = await fetch(`/recurring-expense/delete?id=${recurringExpenseToDelete}&removeAll=${removeAll}`, { method: 'DELETE' });
+                const response = await fetch(`/recurring-expense/delete?id=${encodeURIComponent(recurringExpenseToDelete)}&removeAll=${removeAll}`, { method: 'DELETE' });
                 if (!response.ok) throw new Error('Failed to delete recurring expense');
                 showMessage('recurringExpenseMessage', 'Recurring expense deleted successfully', true);
                 fetchAndRenderRecurringExpenses();
@@ -1030,7 +1030,7 @@
             };
             
             try {
-                const response = await fetch(`/recurring-expense/edit?id=${recurringExpenseToEdit.id}&updateAll=${updateAll}`, {
+                const response = await fetch(`/recurring-expense/edit?id=${encodeURIComponent(recurringExpenseToEdit.id)}&updateAll=${updateAll}`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(updatedData)

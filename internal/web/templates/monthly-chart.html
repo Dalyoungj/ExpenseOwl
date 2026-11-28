@@ -203,10 +203,11 @@
                 loadingIndicator.style.display = 'block';
                 errorMessage.style.display = 'none';
                 
-                let url = `/api/expenses/monthly?months=${months}`;
-                if (categories && categories.length > 0) {
-                    url += `&categories=${categories.join(',')}`;
-                }
+                // Send each category as its own URL-encoded parameter so names
+                // containing '&' or ',' (e.g. "Restaurants & takeaway") survive
+                const params = new URLSearchParams({ months });
+                (categories || []).forEach(cat => params.append('category', cat));
+                const url = `/api/expenses/monthly?${params}`;
                 
                 const response = await fetch(url);
                 if (!response.ok) {
