@@ -47,9 +47,21 @@
             <a href="https://github.com/tanq16/expenseowl" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
 
-        <div class="form-container">
+        <nav class="settings-nav" aria-label="Settings sections">
+            <a href="#section-categories">Categories</a>
+            <a href="#section-subcategories">Subcategories</a>
+            <a href="#section-rules">Mapping rules</a>
+            <a href="#section-currency">Currency</a>
+            <a href="#section-startdate">Start date</a>
+            <a href="#section-theme">Theme</a>
+            <a href="#section-import">Import/Export</a>
+            <a href="#section-recurring">Recurring</a>
+        </nav>
+
+        <div id="section-categories" class="form-container settings-section">
             <h2 align="center">Category Settings</h2>
             <div id="categories-manager">
+                <p class="settings-hint reorder-hint">Drag to reorder. On a phone, tap <i class="fa-solid fa-grip-lines"></i> on a category, then tap where it should go.</p>
                 <div id="categories-list" class="categories-list">
                 </div>
                 <div class="category-input-container">
@@ -61,7 +73,7 @@
             </div>
         </div>
 
-        <div class="form-container">
+        <div id="section-subcategories" class="form-container settings-section">
             <h2 align="center">SubCategory Settings</h2>
             <div id="subcategories-manager">
                 <div class="form-group">
@@ -84,7 +96,7 @@
             </div>
         </div>
 
-        <div class="form-container">
+        <div id="section-rules" class="form-container settings-section">
             <h2 align="center">SubCategory Mapping Rules</h2>
             <p style="color: var(--text-secondary); font-size: 0.9rem; margin-bottom: 1rem;">
                 Mapping rules automatically assign subcategories during CSV import based on transaction names.
@@ -122,7 +134,7 @@
         </div>
 
         <div class="settings-container">
-            <div class="form-container half-width">
+            <div id="section-currency" class="form-container settings-section half-width">
                 <h2 align="center">Currency Settings</h2>
                 <div class="currency-selector">
                     <select id="currencySelect">
@@ -132,7 +144,7 @@
                 <div id="currencyMessage" class="form-message"></div>
             </div>
             
-            <div class="form-container half-width">
+            <div id="section-startdate" class="form-container settings-section half-width">
                 <h2 align="center">Start Date Settings</h2>
                 <div class="start-date-manager">
                     <input type="number" id="startDate" min="1" max="31" placeholder="1">
@@ -143,7 +155,7 @@
         </div>
 
         <div class="settings-container">
-            <div class="form-container half-width">
+            <div id="section-theme" class="form-container settings-section half-width">
                 <h2 align="center">Theme Settings</h2>
                 <div class="theme-selector">
                     <select id="themeSelect">
@@ -154,7 +166,7 @@
                 </div>
                 <div id="themeMessage" class="form-message"></div>
             </div>
-            <div class="form-container half-width">
+            <div id="section-import" class="form-container settings-section half-width">
                 <h2 align="center">Import/Export Data</h2>
                 <div class="export-buttons">
                     <div class="export-options">
@@ -180,7 +192,7 @@
             </div>
         </div>
         
-        <div class="form-container">
+        <div id="section-recurring" class="form-container settings-section">
             <h2 align="center">Recurring Transactions</h2>
             <form id="recurringExpenseForm" class="expense-form recurring-expense-form">
                 <div class="form-group">
@@ -189,7 +201,7 @@
                 </div>
                 <div class="form-group">
                     <label for="recurringAmount">Amount</label>
-                    <input type="number" id="recurringAmount" step="0.01" min="0.01" max="9000000000000000" required>
+                    <input type="number" inputmode="decimal" id="recurringAmount" step="0.01" min="0.01" max="9000000000000000" required>
                 </div>
                 <div class="form-group">
                     <label for="recurringCategory">Category</label>
@@ -203,7 +215,7 @@
                     </div>
                     <div id="tags-dropdown" class="tags-dropdown"></div>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="recurringInterval">Interval</label>
                     <select id="recurringInterval" required>
                         <option value="daily">Daily</option>
@@ -212,7 +224,7 @@
                         <option value="yearly">Yearly</option>
                     </select>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="recurringStartDate">Start Date</label>
                     <input type="date" id="recurringStartDate" required>
                     <script>
@@ -224,11 +236,11 @@
                         document.getElementById('recurringStartDate').value = formattedDate;
                     </script>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="recurringOccurrences">Occurrences</label>
                     <input type="number" id="recurringOccurrences" min="2" value="2" required>
                 </div>
-                <div class="form-group form-group-checkbox">
+                <div class="form-group form-group-checkbox form-group-pair">
                     <label for="recurringReportGain">Report Gain</label>
                     <input type="checkbox" id="recurringReportGain" class="styled-checkbox">
                 </div>
@@ -263,7 +275,7 @@
                 </div>
                 <div class="form-group">
                     <label for="editRecurringAmount">Amount</label>
-                    <input type="number" id="editRecurringAmount" step="0.01" min="0" required>
+                    <input type="number" inputmode="decimal" id="editRecurringAmount" step="0.01" min="0" required>
                 </div>
                 <div class="form-group">
                     <label for="editRecurringCategory">Category</label>
@@ -277,7 +289,7 @@
                     </div>
                     <div id="edit-tags-dropdown" class="tags-dropdown"></div>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="editRecurringInterval">Interval</label>
                     <select id="editRecurringInterval" required>
                         <option value="daily">Daily</option>
@@ -286,15 +298,15 @@
                         <option value="yearly">Yearly</option>
                     </select>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="editRecurringStartDate">Start Date</label>
                     <input type="date" id="editRecurringStartDate" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group form-group-pair">
                     <label for="editRecurringOccurrences">Occurrences (0 for indefinite)</label>
                     <input type="number" id="editRecurringOccurrences" min="0" value="0" required>
                 </div>
-                <div class="form-group form-group-checkbox">
+                <div class="form-group form-group-checkbox form-group-pair">
                     <label for="editRecurringReportGain">Report Gain</label>
                     <input type="checkbox" id="editRecurringReportGain" class="styled-checkbox">
                 </div>
@@ -341,13 +353,18 @@
                 item.dataset.index = index;
                 item.innerHTML = `
                     <div class="category-handle-area">
-                        <span class="drag-handle"><i class="fa-solid fa-grip-lines"></i></span>
+                        <button type="button" class="drag-handle" aria-label="Move ${escapeHTML(category)}" onclick="tapMoveCategory(event, ${index})"><i class="fa-solid fa-grip-lines"></i></button>
                         <span>${escapeHTML(category)}</span>
                     </div>
-                    <button class="delete-button" onclick="removeCategory(${index})">
+                    <button class="delete-button" aria-label="Remove ${escapeHTML(category)}" onclick="removeCategory(${index})">
                         <i class="fa-solid fa-times"></i>
                     </button>
                 `;
+                if (index === movingCategoryIndex) item.classList.add('moving');
+                // while moving, tapping anywhere on another category drops it there
+                item.addEventListener('click', (e) => {
+                    if (movingCategoryIndex !== null && !e.target.closest('.delete-button')) tapMoveCategory(e, index);
+                });
                 item.addEventListener('dragstart', handleDragStart);
                 item.addEventListener('dragover', handleDragOver);
                 item.addEventListener('dragleave', handleDragLeave);
@@ -355,6 +372,23 @@
                 item.addEventListener('drop', handleDrop);
                 list.appendChild(item);
             });
+        }
+
+        // Tap-to-move: first tap picks a category, second tap on another moves it there
+        let movingCategoryIndex = null;
+        function tapMoveCategory(e, index) {
+            e.stopPropagation();
+            if (movingCategoryIndex === null) {
+                movingCategoryIndex = index;
+            } else if (movingCategoryIndex === index) {
+                movingCategoryIndex = null; // tap again to cancel
+            } else {
+                const [moved] = categories.splice(movingCategoryIndex, 1);
+                categories.splice(index, 0, moved);
+                movingCategoryIndex = null;
+                showMessage('categoriesMessage', 'Order changed. Tap "Save Categories" to keep it.', true);
+            }
+            renderCategories();
         }
 
         function handleDragStart(e) {
@@ -429,6 +463,7 @@
 
         function removeCategory(index) {
             categories.splice(index, 1);
+            movingCategoryIndex = null;
             renderCategories();
         }
 

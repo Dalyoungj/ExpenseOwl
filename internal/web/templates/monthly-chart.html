@@ -74,18 +74,28 @@
         <div id="loadingIndicator" class="loading" style="display: none;">Loading...</div>
         <div id="errorMessage" class="error-message" style="display: none;"></div>
         
+        <div id="chartSummary" class="chart-summary"></div>
+
         <div class="chart-container" id="chartContainerWrapper">
-            <canvas id="monthlyChart"></canvas>
+            <canvas id="monthlyChart" role="img" aria-label="Monthly expense trend chart"></canvas>
         </div>
+
+        <div id="monthlyList" class="monthly-list"></div>
     </div>
 
     <script src="/functions.js"></script>
     <script>
         let currentCurrency = 'usd';
         let chartInstance = null;
+        let lastData = null;
+        // Re-render when crossing the phone breakpoint (rotation, resizing)
+        const mobileQuery = window.matchMedia('(max-width: 768px)');
+        mobileQuery.addEventListener('change', () => { if (lastData) renderChart(lastData); });
         let selectedMonths = 12;
         let selectedCategories = [];
         let allCategories = [];
+        let allExpenses = [];
+        let startDate = 1;
 
         // Initialize function
         async function initialize() {
@@ -97,6 +107,15 @@
                 
                 currentCurrency = config.currency;
                 allCategories = config.categories || [];
+                startDate = config.startDate || 1;
+
+                // Expenses are only used to rank categories by spending; the chart works without them
+                try {
+                    const expensesResponse = await fetch('/expenses');
+                    if (expensesResponse.ok) allExpenses = (await expensesResponse.json()) || [];
+                } catch (e) {
+                    console.error('Failed to load expenses for category ranking:', e);
+                }
                 
                 // Populate category dropdown
                 populateCategoryDropdown();
@@ -115,15 +134,52 @@
             }
         }
 
-        // Populate category dropdown with checkboxes
+        // Start of the oldest period shown for the selected number of months (UTC, like the server)
+        function periodWindowStart(months) {
+            const day = (y, m) => {
+                const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+                return new Date(Date.UTC(y, m, Math.min(Math.max(startDate, 1), last)));
+            };
+            const now = new Date();
+            let y = now.getUTCFullYear(), m = now.getUTCMonth();
+            if (now.getUTCDate() < day(y, m).getUTCDate()) m -= 1; // still in last month's period
+            return day(y, m - (months - 1));
+        }
+
+        // Expense totals per category within the selected period
+        function categoryTotals(months) {
+            const from = periodWindowStart(months);
+            const totals = new Map();
+            allExpenses.forEach(e => {
+                if (e.amount < 0 && new Date(e.date) >= from) {
+                    totals.set(e.category, (totals.get(e.category) || 0) - e.amount);
+                }
+            });
+            return totals;
+        }
+
+        // Populate category dropdown with checkboxes, highest spending first
         function populateCategoryDropdown() {
             const optionsContainer = document.getElementById('categoryOptions');
-            optionsContainer.innerHTML = allCategories.map(cat => `
-                <label class="multiselect-option">
-                    <input type="checkbox" value="${escapeHTML(cat)}" class="category-checkbox">
-                    <span>${escapeHTML(cat)}</span>
-                </label>
-            `).join('');
+            const totals = categoryTotals(selectedMonths);
+            // configured categories plus any that only exist on expenses (e.g. from imports)
+            const names = [...new Set([...allCategories, ...allExpenses.map(e => e.category).filter(Boolean)])];
+            const configOrder = new Map(allCategories.map((c, i) => [c, i]));
+            names.sort((a, b) =>
+                (totals.get(b) || 0) - (totals.get(a) || 0) ||
+                (configOrder.get(a) ?? Infinity) - (configOrder.get(b) ?? Infinity) ||
+                a.localeCompare(b));
+            optionsContainer.innerHTML = names.map(cat => {
+                const total = totals.get(cat) || 0;
+                return `
+                <label class="multiselect-option" data-name="${escapeHTML(cat.toLowerCase())}">
+                    <input type="checkbox" value="${escapeHTML(cat)}" class="category-checkbox" ${selectedCategories.includes(cat) ? 'checked' : ''}>
+                    <span class="option-name">${escapeHTML(cat)}</span>
+                    <span class="option-total">${total > 0 ? escapeHTML(formatWholeCurrency(total)) : '–'}</span>
+                </label>`;
+            }).join('');
+            const searchTerm = document.getElementById('categorySearch').value.toLowerCase();
+            if (searchTerm) applyCategorySearch(searchTerm);
             
             // Add event listeners to checkboxes
             document.querySelectorAll('.category-checkbox').forEach(checkbox => {
@@ -148,13 +204,7 @@
             });
             
             // Search functionality
-            searchInput.addEventListener('input', (e) => {
-                const searchTerm = e.target.value.toLowerCase();
-                document.querySelectorAll('.multiselect-option').forEach(option => {
-                    const text = option.textContent.toLowerCase();
-                    option.style.display = text.includes(searchTerm) ? 'flex' : 'none';
-                });
-            });
+            searchInput.addEventListener('input', (e) => applyCategorySearch(e.target.value.toLowerCase()));
             
             // Close dropdown when clicking outside
             document.addEventListener('click', (e) => {
@@ -166,6 +216,12 @@
             // Prevent dropdown from closing when clicking inside
             dropdown.addEventListener('click', (e) => {
                 e.stopPropagation();
+            });
+        }
+
+        function applyCategorySearch(searchTerm) {
+            document.querySelectorAll('.multiselect-option').forEach(option => {
+                option.style.display = option.dataset.name.includes(searchTerm) ? 'flex' : 'none';
             });
         }
 
@@ -237,6 +293,8 @@
                     chartInstance = null;
                 }
                 chartContainer.style.display = 'none';
+                document.getElementById('chartSummary').style.display = 'none';
+                document.getElementById('monthlyList').style.display = 'none';
                 errorMessage.textContent = 'No data to display';
                 errorMessage.style.display = 'block';
                 return;
@@ -271,64 +329,184 @@
                 return result;
             }
             
-            // Create new chart
+            lastData = data;
+            const isMobile = mobileQuery.matches;
+            const labels = data.map(d => d.month);
+            const values = data.map(d => d.total_expenses);
+            const maxValue = Math.max(0, ...values);
+            const color = colorPalette[0];
+
+            // "Jan 2026" -> "Jan" on phones, with the year on the first label and on January
+            function shortMonth(label, index) {
+                const [mon, year] = String(label).split(' ');
+                return (index === 0 || mon === 'Jan') ? `${mon} '${(year || '').slice(-2)}` : mon;
+            }
+
+            // Compact ticks (10K) once the axis reaches 10,000, full amounts below
+            function formatAxis(value) {
+                if (maxValue < 10000) return formatCurrencyNoDecimals(value);
+                const behavior = currencyBehaviors[currentCurrency] || { symbol: '$', useSpace: false, right: false };
+                const n = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+                return behavior.right
+                    ? `${n}${behavior.useSpace ? ' ' : ''}${behavior.symbol}`
+                    : `${behavior.symbol}${behavior.useSpace ? ' ' : ''}${n}`;
+            }
+
+            // Vertical guide line at the hovered/tapped month
+            const crosshair = {
+                id: 'crosshair',
+                afterDatasetsDraw(chart) {
+                    const active = chart.tooltip && chart.tooltip.getActiveElements();
+                    if (!active || !active.length) return;
+                    const { ctx, chartArea } = chart;
+                    const x = active[0].element.x;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(x, chartArea.top);
+                    ctx.lineTo(x, chartArea.bottom);
+                    ctx.lineWidth = 1;
+                    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary') || '#888';
+                    ctx.globalAlpha = 0.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            };
+
             chartInstance = new Chart(canvas, {
                 type: 'line',
                 data: {
-                    labels: data.map(d => d.month),
+                    labels,
                     datasets: [{
                         label: 'Expenses',
-                        data: data.map(d => d.total_expenses),
-                        borderColor: colorPalette[0],
-                        backgroundColor: `${colorPalette[0]}33`,
-                        tension: 0.4,
-                        fill: true
+                        data: values,
+                        borderColor: color,
+                        backgroundColor: `${color}1A`, // ~10% wash
+                        borderWidth: 2,
+                        borderJoinStyle: 'round',
+                        borderCapStyle: 'round',
+                        cubicInterpolationMode: 'monotone', // smooth without dipping below real values
+                        fill: true,
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
+                        pointBackgroundColor: color,
+                        pointBorderColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-secondary') || '#fff',
+                        pointBorderWidth: 2,
+                        pointHitRadius: isMobile ? 24 : 12
                     }]
                 },
+                plugins: [crosshair],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    layout: { padding: { top: 8, right: isMobile ? 4 : 12 } },
                     plugins: {
+                        legend: { display: false }, // single series: the title names it
                         title: {
-                            display: true,
+                            display: !isMobile,
                             text: 'Monthly Expense Trend',
-                            font: {
-                                size: 16,
-                                weight: 'bold'
-                            }
+                            font: { size: 16, weight: 'bold' }
                         },
                         tooltip: {
                             mode: 'index',
                             intersect: false,
+                            displayColors: false,
+                            padding: 10,
                             callbacks: {
-                                label: function(context) {
-                                    let label = context.dataset.label || '';
-                                    if (label) {
-                                        label += ': ';
-                                    }
-                                    label += formatCurrency(context.parsed.y);
-                                    return label;
-                                }
+                                label: context => formatCurrency(context.parsed.y)
                             }
                         }
                     },
                     scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                maxRotation: 0,
+                                autoSkip: true,
+                                autoSkipPadding: isMobile ? 6 : 12,
+                                font: { size: isMobile ? 11 : 12 },
+                                callback: (value, index) => isMobile ? shortMonth(labels[index], index) : labels[index]
+                            }
+                        },
                         y: {
                             beginAtZero: true,
+                            border: { display: false },
+                            grid: { lineWidth: 1 },
                             ticks: {
-                                callback: function(value) {
-                                    return formatCurrencyNoDecimals(value);
-                                }
+                                maxTicksLimit: isMobile ? 5 : 8,
+                                font: { size: isMobile ? 11 : 12 },
+                                callback: value => formatAxis(value)
                             }
                         }
                     }
                 }
             });
+
+            renderSummary(data);
+            renderMonthlyList(data);
+        }
+
+        // Whole-currency amount for headline tiles (cents add width, not information)
+        function formatWholeCurrency(amount) {
+            const behavior = currencyBehaviors[currentCurrency] || { symbol: '$', useComma: false, useSpace: false, right: false };
+            const n = new Intl.NumberFormat(behavior.useComma ? 'de-DE' : 'en-US', { maximumFractionDigits: 0 }).format(Math.round(Math.abs(amount)));
+            const result = behavior.right
+                ? `${n}${behavior.useSpace ? ' ' : ''}${behavior.symbol}`
+                : `${behavior.symbol}${behavior.useSpace ? ' ' : ''}${n}`;
+            return amount < 0 ? `-${result}` : result;
+        }
+
+        // Headline numbers above the chart
+        function renderSummary(data) {
+            const el = document.getElementById('chartSummary');
+            const values = data.map(d => d.total_expenses);
+            const total = values.reduce((a, b) => a + b, 0);
+            // the last period is the current, still-running month: keep it out of the average
+            const completed = values.length > 1 ? values.slice(0, -1) : values;
+            const average = completed.length ? completed.reduce((a, b) => a + b, 0) / completed.length : 0;
+            let peak = 0;
+            values.forEach((v, i) => { if (v > values[peak]) peak = i; });
+            const tiles = [
+                { label: `Total · ${data.length} months`, value: formatWholeCurrency(total) },
+                { label: 'Avg / month', value: formatWholeCurrency(average), note: values.length > 1 ? 'excl. this month' : '' },
+                { label: 'Highest', value: formatWholeCurrency(values[peak] || 0), note: data[peak] ? data[peak].month : '' },
+            ];
+            el.innerHTML = tiles.map(t => `
+                <div class="summary-tile">
+                    <div class="summary-label">${escapeHTML(t.label)}</div>
+                    <div class="summary-value">${escapeHTML(t.value)}</div>
+                    ${t.note ? `<div class="summary-note">${escapeHTML(t.note)}</div>` : ''}
+                </div>`).join('');
+            el.style.display = '';
+        }
+
+        // Every month's value without needing to tap the chart (newest first)
+        function renderMonthlyList(data) {
+            const el = document.getElementById('monthlyList');
+            const max = Math.max(0, ...data.map(d => d.total_expenses));
+            const rows = data.map((d, i) => ({ ...d, current: i === data.length - 1 })).reverse();
+            el.innerHTML = `
+                <table class="monthly-list-table">
+                    <thead><tr><th>Month</th><th class="visually-hidden">Share of highest month</th><th class="num">Expenses</th></tr></thead>
+                    <tbody>
+                        ${rows.map(d => `
+                            <tr>
+                                <td class="month">${escapeHTML(d.month)}${d.current ? '<span class="month-note">so far</span>' : ''}</td>
+                                <td class="bar-cell"><div class="bar-track"><div class="bar-fill" style="width: ${max > 0 ? (d.total_expenses / max * 100).toFixed(1) : 0}%; background-color: ${colorPalette[0]}"></div></div></td>
+                                <td class="num">${formatCurrency(d.total_expenses)}</td>
+                            </tr>`).join('')}
+                    </tbody>
+                </table>`;
+            el.style.display = '';
         }
 
         // Filter change handler
         async function onFilterChange() {
-            selectedMonths = parseInt(document.getElementById('monthsSelect').value);
+            const months = parseInt(document.getElementById('monthsSelect').value);
+            if (months !== selectedMonths) {
+                selectedMonths = months;
+                populateCategoryDropdown(); // re-rank categories for the new period
+            }
             await loadAndRenderChart();
         }
 
@@ -350,6 +528,8 @@
             errorMessage.textContent = message;
             errorMessage.style.display = 'block';
             chartContainer.style.display = 'none';
+                document.getElementById('chartSummary').style.display = 'none';
+                document.getElementById('monthlyList').style.display = 'none';
         }
 
         // Initialize on page load

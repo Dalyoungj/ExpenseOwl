@@ -57,9 +57,10 @@
 
         <div class="form-container">
             <form id="expenseForm" class="expense-form">
-                <div class="form-group">
+                <div class="form-group form-group-wide">
                     <label for="name">Name</label>
                     <input type="text" id="name" value="-" required>
+                    <div id="name-suggestions" class="tags-dropdown name-suggestions"></div>
                 </div>
                 
                 <div class="form-group">
@@ -76,7 +77,7 @@
                     </select>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group form-group-wide">
                     <label for="tags-input">Tags</label>
                     <div id="tags-input-container" class="tags-input-container">
                         <div id="selected-tags" class="selected-tags"></div>
@@ -85,12 +86,16 @@
                     <div id="tags-dropdown" class="tags-dropdown"></div>
                 </div>
                 
-                <div class="form-group">
+                <div class="form-group form-group-wide form-group-amount">
                     <label for="amount">Amount</label>
-                    <input type="number" id="amount" step="0.01" min="0.01" max="9000000000000000" required>
+                    <div class="amount-input-row">
+                        <input type="number" id="amount" inputmode="decimal" step="0.01" min="0.01" max="9000000000000000" required>
+                        <select id="amountCurrency" class="amount-currency" aria-label="Currency" style="display: none;"></select>
+                    </div>
+                    <div id="fxPreview" class="fx-preview"></div>
                 </div>
                 
-                <div class="form-group">
+                <div class="form-group form-group-wide">
                     <label for="date">Date</label>
                     <input type="date" id="date" required>
                     <script>
@@ -195,11 +200,12 @@
                     <tbody>
                         ${expenses.map((expense, index) => `
                             <tr>
-                                <td>${escapeHTML(expense.name)}</td>
+                                <td>${escapeHTML(expense.name)}<div class="mobile-date">${formatShortDate(expense.date)}</div></td>
                                 <td>${escapeHTML(expense.category)}</td>
                                 <td class="subcategory-column">${expense.subCategory ? escapeHTML(expense.subCategory) : '-'}</td>
                                 ${hasTags ? `<td class="tags-column">${(expense.tags || []).map(escapeHTML).join(', ')}</td>` : ''}
-                                <td class="amount">${formatCurrency(expense.amount)}</td>
+                                <td class="amount">${formatCurrency(expense.amount)}${expense.originalCurrency ? `
+                                    <div class="fx-original" title="Converted at 1 ${escapeHTML(expense.originalCurrency.toUpperCase())} = ${expense.exchangeRate} ${escapeHTML((expense.currency || currentCurrency).toUpperCase())}">${formatCurrencyIn(expense.originalAmount, expense.originalCurrency)} @ ${expense.exchangeRate}</div>` : ''}</td>
                                 <td class="date-column">${formatDateFromUTC(expense.date)}</td>
                                 <td>
                                     <button class="edit-button" onclick="editExpenseByIndex(${index})">
@@ -303,10 +309,20 @@
             tableContainer.innerHTML = createTable(expensesForTable);
         }
 
-        function editExpenseByIndex(index) {
+        setupNameSuggestions({ inputId: 'name', dropdownId: 'name-suggestions', categoryId: 'category', subCategoryId: 'subCategory', getExpenses: () => allExpenses });
+        const fxInput = setupForeignCurrencyInput({ amountId: 'amount', currencyId: 'amountCurrency', dateId: 'date', previewId: 'fxPreview' });
+
+        async function editExpenseByIndex(index) {
             const expense = expensesForTable[index];
             if (expense) {
-                editExpense(expense.id, expense.name, expense.category, expense.amount, (expense.tags || []), expense.date, expense.subCategory);
+                await editExpense(expense.id, expense.name, expense.category, expense.amount, (expense.tags || []), expense.date, expense.subCategory);
+                // Converted expenses are edited in their original currency and re-converted on save
+                if (expense.originalCurrency) {
+                    document.getElementById('amount').value = Math.abs(expense.originalAmount);
+                    fxInput.set(expense.originalCurrency);
+                } else {
+                    fxInput.reset();
+                }
             }
         }
 
@@ -441,6 +457,7 @@
                 ).join('');
                 currentCurrency = config.currency;
                 startDate = config.startDate;
+                await fxInput.load();
                 
                 // Add category change listener to update subcategory options
                 categorySelect.addEventListener('change', async (e) => {
@@ -543,14 +560,14 @@
             }
 
             const subCategory = document.getElementById('subCategory').value;
-            const formData = {
+            const formData = fxInput.apply({
                 name: document.getElementById('name').value,
                 category: document.getElementById('category').value,
                 subCategory: subCategory || '',
                 amount: amount,
                 date: getISODateWithLocalTime(document.getElementById('date').value),
                 tags: Array.from(selectedTags)
-            };
+            });
             try {
                 const url = editId ? `/expense/edit?id=${encodeURIComponent(editId)}` : '/expense';
                 const response = await fetch(url, {
@@ -567,6 +584,7 @@
                     selectedTags.clear();
                     delete form.dataset.editId;
                     form.querySelector('button[type="submit"]').textContent = 'Add Expense';
+                    fxInput.reset();
                     await initialize();
                     const today = new Date();
                     const year = today.getFullYear();

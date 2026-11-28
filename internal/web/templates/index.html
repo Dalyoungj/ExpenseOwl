@@ -58,6 +58,21 @@
             <button id="nextMonth" class="nav-button"><i class="fa-solid fa-arrow-right"></i></button>
         </div>
 
+        <div id="cashflow-section" class="cashflow-container">
+            <div class="cashflow-item income">
+                <div class="cashflow-label">Income</div>
+                <div class="cashflow-value" id="cashflow-income"></div>
+            </div>
+            <div class="cashflow-item expenses">
+                <div class="cashflow-label">Expenses</div>
+                <div class="cashflow-value" id="cashflow-expenses"></div>
+            </div>
+            <div class="cashflow-item balance">
+                <div class="cashflow-label">Balance</div>
+                <div class="cashflow-value" id="cashflow-balance"></div>
+            </div>
+        </div>
+
         <div class="table-controls">
             <button id="toggleExpenseFormBtn" class="nav-button"><i class="fa-solid fa-plus"></i> Add Expense</button>
         </div>
@@ -65,9 +80,10 @@
         <div id="addExpenseContainer" style="display: none;">
             <div class="form-container">
                 <form id="expenseForm" class="expense-form">
-                    <div class="form-group">
+                    <div class="form-group form-group-wide">
                         <label for="name">Name</label>
                         <input type="text" id="name" value="-" required>
+                        <div id="name-suggestions" class="tags-dropdown name-suggestions"></div>
                     </div>
                     
                     <div class="form-group">
@@ -84,7 +100,7 @@
                         </select>
                     </div>
     
-                    <div class="form-group">
+                    <div class="form-group form-group-wide">
                         <label for="tags-input">Tags</label>
                         <div id="tags-input-container" class="tags-input-container">
                             <div id="selected-tags" class="selected-tags"></div>
@@ -93,12 +109,16 @@
                         <div id="tags-dropdown" class="tags-dropdown"></div>
                     </div>
                     
-                    <div class="form-group">
+                    <div class="form-group form-group-wide form-group-amount">
                         <label for="amount">Amount</label>
-                        <input type="number" id="amount" step="0.01" min="0.01" max="9000000000000000" required>
+                        <div class="amount-input-row">
+                            <input type="number" id="amount" inputmode="decimal" step="0.01" min="0.01" max="9000000000000000" required>
+                            <select id="amountCurrency" class="amount-currency" aria-label="Currency" style="display: none;"></select>
+                        </div>
+                        <div id="fxPreview" class="fx-preview"></div>
                     </div>
                     
-                    <div class="form-group">
+                    <div class="form-group form-group-wide">
                         <label for="date">Date</label>
                         <input type="date" id="date" required>
                         <script>
@@ -140,20 +160,6 @@
             </div>
         </div>
 
-        <div id="cashflow-section" class="cashflow-container">
-            <div class="cashflow-item income">
-                <div class="cashflow-label">Income</div>
-                <div class="cashflow-value" id="cashflow-income"></div>
-            </div>
-            <div class="cashflow-item expenses">
-                <div class="cashflow-label">Expenses</div>
-                <div class="cashflow-value" id="cashflow-expenses"></div>
-            </div>
-            <div class="cashflow-item balance">
-                <div class="cashflow-label">Balance</div>
-                <div class="cashflow-value" id="cashflow-balance"></div>
-            </div>
-        </div>
     </div>
 
     <script src="/functions.js"></script>
@@ -170,13 +176,7 @@
         let viewMode = 'category'; // 'category' or 'subcategory'
         let selectedCategory = null;
 
-        function assignCategoryColors(categories) {
-            categories.forEach((category, index) => {
-                if (!categoryColors[category]) {
-                    categoryColors[category] = colorPalette[index % colorPalette.length];
-                }
-            });
-        }
+        let currentSlices = []; // what the doughnut currently shows (used by its click handler)
 
         function renderBreadcrumb() {
             const breadcrumbContainer = document.getElementById('breadcrumb');
@@ -198,34 +198,6 @@
             
             // Add class to body to show back button
             document.body.classList.add('subcategory-view');
-            
-            // Assign colors to subcategories starting from the parent category's color
-            const monthExpenses = getMonthExpenses(allExpenses);
-            const subCategories = [...new Set(monthExpenses
-                .filter(exp => exp.category === category && exp.subCategory)
-                .map(exp => exp.subCategory))];
-            
-            // Check if there are any uncategorized items
-            const hasUncategorized = monthExpenses.some(exp => 
-                exp.category === category && !exp.subCategory && exp.amount < 0
-            );
-            
-            // Find the parent category's color index in the palette
-            const parentColor = categoryColors[category];
-            const parentColorIndex = colorPalette.indexOf(parentColor);
-            const startIndex = parentColorIndex >= 0 ? parentColorIndex : 0;
-            
-            subCategories.forEach((subCategory, index) => {
-                if (!categoryColors[subCategory]) {
-                    // Start from parent category's color position in the palette
-                    categoryColors[subCategory] = colorPalette[(startIndex + index) % colorPalette.length];
-                }
-            });
-            
-            // Assign a neutral gray color to "Uncategorized"
-            if (hasUncategorized && !categoryColors['Uncategorized']) {
-                categoryColors['Uncategorized'] = '#9E9E9E'; // Gray color
-            }
             
             renderBreadcrumb();
             updateChartAndLegend();
@@ -297,6 +269,15 @@
                 .sort((a, b) => b.total - a.total);
         }
 
+        // Category names by the month's total spending, largest first
+        function rankCategories(expenses) {
+            const totals = {};
+            expenses.forEach(exp => {
+                if (exp.amount < 0) totals[exp.category] = (totals[exp.category] || 0) - exp.amount;
+            });
+            return Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
+        }
+
         function calculateIncome(expenses) {
             return expenses
                 .filter(exp => exp.amount > 0)
@@ -350,7 +331,26 @@
                 }
                 
                 updateCashflow(monthExpenses);
-                createPieChart(categoryData);
+
+                // Rank by the month's full totals (ignoring exclusions) so excluding a
+                // category never repaints the others
+                const ranking = viewMode === 'category'
+                    ? rankCategories(monthExpenses)
+                    : categoryData.map(c => c.category);
+                const { colors, ownColors } = assignRankedColors(ranking);
+                categoryColors = colors;
+                const own = new Set(ranking.slice(0, ownColors));
+                const slices = categoryData.filter(c => own.has(c.category));
+                const rest = categoryData.filter(c => !own.has(c.category));
+                if (rest.length) {
+                    slices.push({
+                        category: `Other (${rest.length})`,
+                        total: rest.reduce((sum, c) => sum + c.total, 0),
+                        isOther: true,
+                        color: chartPalette().other,
+                    });
+                }
+                createPieChart(slices);
                 updateLegend(categoryData);
             }
         }
@@ -376,12 +376,17 @@
 
         function createPieChart(categoryData) {
             const canvas = document.getElementById('categoryPieChart');
+            currentSlices = categoryData;
+            const sliceColors = categoryData.map(c => c.color || categoryColors[c.category]);
+            // 2px gaps in the surface color separate slices (instead of dark outlines)
+            const surface = getComputedStyle(document.documentElement).getPropertyValue('--bg-secondary').trim() || '#ffffff';
             
             // If chart exists, update its data instead of destroying
             if (pieChart) {
                 pieChart.data.labels = categoryData.map(c => c.category);
                 pieChart.data.datasets[0].data = categoryData.map(c => c.total);
-                pieChart.data.datasets[0].backgroundColor = categoryData.map(c => categoryColors[c.category]);
+                pieChart.data.datasets[0].backgroundColor = sliceColors;
+                pieChart.data.datasets[0].borderColor = surface;
                 pieChart.update();
                 return;
             }
@@ -393,9 +398,10 @@
                     labels: categoryData.map(c => c.category),
                     datasets: [{
                         data: categoryData.map(c => c.total),
-                        backgroundColor: categoryData.map(c => categoryColors[c.category]),
-                        borderColor: '#1a1a1a',
-                        borderWidth: 1
+                        backgroundColor: sliceColors,
+                        borderColor: surface,
+                        borderWidth: 2,
+                        hoverOffset: 6
                     }]
                 },
                 options: {
@@ -417,9 +423,11 @@
                         }
                     },
                     onClick: (event, elements) => {
-                        if (elements.length > 0 && viewMode === 'category') {
-                            const index = elements[0].index;
-                            const category = categoryData[index].category;
+                        // read the slices currently shown: this handler is created once, while
+                        // the chart's data is updated in place when the month changes
+                        const slice = elements.length > 0 ? currentSlices[elements[0].index] : null;
+                        if (slice && !slice.isOther && viewMode === 'category') {
+                            const category = slice.category;
                             
                             // Check if category has subcategories before drilling down
                             const monthExpenses = getMonthExpenses(allExpenses);
@@ -505,8 +513,8 @@
                     .reduce((sum, exp) => sum + Math.abs(exp.amount), 0);
 
                 const totalsHtml = `
-                    <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="legend-total">
+                        <div class="legend-total-row">
                             <span>Total:</span>
                             <span class="amount">
                                 ${formatCurrency(activeTotalExpenses)}
@@ -535,8 +543,8 @@
                 const totalSubCategoryExpenses = categoryData.reduce((sum, subCat) => sum + subCat.total, 0);
 
                 const totalsHtml = `
-                    <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border);">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div class="legend-total">
+                        <div class="legend-total-row">
                             <span>Total:</span>
                             <span class="amount">
                                 ${formatCurrency(totalSubCategoryExpenses)}
@@ -568,6 +576,7 @@
                 ).join('');
                 currentCurrency = config.currency;
                 startDate = config.startDate;
+                await fxInput.load();
                 
                 const response = await fetch('/expenses');
                 if (!response.ok) throw new Error('Failed to fetch data');
@@ -581,8 +590,6 @@
                     }
                 });
                 
-                const uniqueCategories = [...new Set(allExpenses.map(exp => exp.category))];
-                assignCategoryColors(uniqueCategories);
                 updateMonthDisplay();
                 renderBreadcrumb();
                 updateChartAndLegend();
@@ -745,6 +752,9 @@
             }
         });
 
+        setupNameSuggestions({ inputId: 'name', dropdownId: 'name-suggestions', categoryId: 'category', subCategoryId: 'subCategory', getExpenses: () => allExpenses });
+        const fxInput = setupForeignCurrencyInput({ amountId: 'amount', currencyId: 'amountCurrency', dateId: 'date', previewId: 'fxPreview' });
+
         document.getElementById('expenseForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const isGain = document.getElementById('reportGain').checked;
@@ -752,13 +762,13 @@
             if (!isGain) {
                 amount *= -1;
             }
-            const formData = {
+            const formData = fxInput.apply({
                 name: document.getElementById('name').value,
                 category: document.getElementById('category').value,
                 amount: amount,
                 date: getISODateWithLocalTime(document.getElementById('date').value),
                 tags: Array.from(selectedTags)
-            };
+            });
             
             // Add subCategory if selected
             const subCategory = document.getElementById('subCategory').value;
@@ -789,6 +799,7 @@
                     const month = String(today.getMonth() + 1).padStart(2, '0');
                     const day = String(today.getDate()).padStart(2, '0');
                     document.getElementById('date').value = `${year}-${month}-${day}`;
+                    fxInput.reset();
                 } else {
                     const error = await response.json();
                     messageDiv.textContent = `Error: ${error.error || 'Failed to add expense'}`;
@@ -806,6 +817,9 @@
             }
         });
         document.addEventListener('DOMContentLoaded', initialize);
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            if (allExpenses.length) updateChartAndLegend();
+        });
 
         document.getElementById('name').addEventListener('click', (e) => {
             if (e.target.value === '-') {

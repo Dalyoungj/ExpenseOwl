@@ -1477,3 +1477,712 @@ body.subcategory-view .back-to-categories-btn {
         width: 100%;
     }
 }
+
+/* Foreign currency entry */
+.amount-input-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.amount-input-row input {
+    flex: 1;
+    min-width: 0;
+}
+
+.amount-input-row .amount-currency {
+    flex: 0 0 auto;
+    width: 5.5rem;
+}
+
+.fx-preview {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin-top: 0.25rem;
+    min-height: 1rem;
+}
+
+.fx-preview:empty {
+    display: none;
+}
+
+/* Date shown under the name on phones, where the date column is hidden */
+.mobile-date {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .mobile-date {
+        display: block;
+        margin-top: 0.2rem;
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Desktop: give amount + currency two columns, and float the preview below the
+   inputs so it doesn't push the field out of line with the others */
+@media (min-width: 769px) {
+    .expense-form .form-group-amount {
+        grid-column: span 2;
+    }
+
+    .expense-form .form-group-amount .fx-preview {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        white-space: nowrap;
+    }
+}
+
+.fx-preview.error {
+    color: #EF4444;
+}
+
+.fx-original {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    opacity: 0.8;
+    white-space: nowrap;
+}
+
+/* Add/edit expense form on phones. Placed after the base .expense-form rules
+   so it actually overrides them (the earlier media query is overridden). */
+@media (max-width: 768px) {
+    .form-container {
+        padding: 1rem;
+    }
+
+    .expense-form {
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        align-items: start;
+    }
+
+    .expense-form .form-group {
+        gap: 0.35rem;
+        min-width: 0;
+    }
+
+    .expense-form .form-group-wide,
+    .expense-form .form-actions-row {
+        grid-column: 1 / -1;
+    }
+
+    .expense-form .form-group label {
+        align-self: flex-start;
+    }
+
+    .expense-form .form-group input:not([type="checkbox"]),
+    .expense-form .form-group select,
+    .expense-form .tags-input-container {
+        width: 100%;
+        min-height: 44px;
+        font-size: 16px; /* prevents iOS zoom on focus */
+    }
+
+    .expense-form #subCategory {
+        max-width: none;
+    }
+
+    .expense-form input[type="date"] {
+        -webkit-appearance: none;
+        appearance: none;
+        text-align: left;
+    }
+
+    .expense-form .tags-input-container input {
+        min-height: 0;
+        border: none;
+    }
+
+    .expense-form .amount-input-row select.amount-currency {
+        flex: 0 0 6rem;
+        width: 6rem;
+    }
+
+    .fx-preview:empty {
+        display: none;
+    }
+
+    .form-actions-row {
+        justify-content: space-between;
+    }
+
+    .form-group-submit {
+        flex: 1;
+        justify-content: flex-end;
+    }
+
+    .form-group-submit button,
+    .expense-form > button[type="submit"] {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .expense-table td.amount {
+        white-space: nowrap;
+    }
+}
+
+/* Recent name suggestions (reuses .tags-dropdown) */
+.name-suggestions {
+    max-height: 260px;
+}
+
+.name-suggestions .name-suggestion {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+}
+
+.name-suggestions .name-suggestion.active {
+    background-color: var(--accent);
+}
+
+.name-suggestion-meta {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 55%;
+}
+
+@media (max-width: 768px) {
+    .name-suggestions .name-suggestion {
+        padding: 0.7rem 0.6rem; /* larger touch targets */
+    }
+}
+
+/* Monthly chart: headline numbers and per-month list */
+.chart-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+    margin: 1rem 0;
+}
+
+.summary-tile {
+    background-color: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    min-width: 0;
+}
+
+.summary-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.summary-value {
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-top: 0.15rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}
+
+.summary-note {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    margin-top: 0.1rem;
+}
+
+.monthly-list {
+    background-color: var(--bg-secondary);
+    border-radius: 8px;
+    padding: 0.5rem 1rem;
+    margin: 1rem 0;
+}
+
+.monthly-list-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.monthly-list-table th {
+    text-align: left;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    padding: 0.5rem 0;
+}
+
+.monthly-list-table td {
+    padding: 0.55rem 0;
+    border-top: 1px solid var(--border);
+    color: var(--text-primary);
+}
+
+.monthly-list-table .num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.monthly-list-table .month {
+    white-space: nowrap;
+    padding-right: 0.75rem;
+}
+
+.monthly-list-table .month-note {
+    margin-left: 0.4rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.monthly-list-table .bar-cell {
+    width: 100%;
+    padding-right: 0.75rem;
+}
+
+.bar-track {
+    height: 8px;
+    border-radius: 4px;
+    background-color: var(--border);
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    border-radius: 4px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    /* filters side by side in one compact row */
+    .chart-controls {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        gap: 0.75rem;
+        margin: 0;
+        align-items: end;
+    }
+
+    .chart-controls .control-group {
+        width: auto;
+        min-width: 0;
+    }
+
+    .chart-controls .control-group select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .chart-controls .custom-multiselect {
+        min-width: 0;
+    }
+
+    .chart-controls select,
+    .chart-controls .multiselect-trigger {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    #chartContainerWrapper {
+        height: 320px;
+        padding: 0.5rem 0.25rem 0.25rem;
+        margin: 0.75rem 0;
+    }
+
+    .chart-summary {
+        gap: 0.5rem;
+        margin: 0.75rem 0 0;
+    }
+
+    .summary-tile {
+        padding: 0.6rem 0.65rem;
+    }
+
+    .summary-label,
+    .summary-note {
+        font-size: 0.7rem;
+    }
+
+    .summary-value {
+        font-size: clamp(0.85rem, 4.2vw, 1.05rem);
+    }
+
+    .monthly-list {
+        padding: 0.25rem 0.75rem;
+    }
+
+    .monthly-list-table td {
+        padding: 0.65rem 0;
+    }
+}
+
+/* Category totals in the monthly chart filter */
+.multiselect-option .option-total {
+    flex: 0 0 auto;
+    margin-left: 0.75rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+    .multiselect-option {
+        padding: 11px 12px; /* larger touch targets */
+    }
+}
+
+/* ---------- Settings page ---------- */
+.settings-nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+}
+
+.settings-nav a {
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.settings-nav a:hover {
+    border-color: var(--accent);
+}
+
+.settings-section {
+    scroll-margin-top: 4.5rem; /* keep headings clear of the sticky nav */
+}
+
+.settings-hint {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    margin: 0 0 0.75rem;
+}
+
+/* the drag handle is now a button (tap-to-move on touch screens) */
+.category-item .drag-handle {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.category-item.moving {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+}
+
+.category-item.moving .drag-handle {
+    color: var(--accent);
+}
+
+@media (max-width: 768px) {
+    /* section jump links: one swipeable row that stays at the top */
+    .settings-nav {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        margin: 0 -0.5rem 0.75rem;
+        padding: 0.5rem;
+        background-color: var(--bg-primary);
+    }
+
+    .settings-nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    .settings-nav a {
+        padding: 0.55rem 0.9rem;
+        min-height: 36px;
+        display: inline-flex;
+        align-items: center;
+    }
+
+    .settings-section {
+        padding: 1rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .settings-section > h2 {
+        text-align: left;
+        font-size: 1.2rem;
+        margin: 0 0 0.75rem;
+    }
+
+    .settings-section h3 {
+        text-align: left;
+        font-size: 1rem;
+        margin-top: 1.25rem !important;
+    }
+
+    .settings-section .form-group label {
+        align-self: flex-start;
+    }
+
+    /* comfortable touch targets */
+    .settings-section .nav-button,
+    .settings-section select,
+    .settings-section input:not([type="checkbox"]):not([type="file"]) {
+        min-height: 44px;
+        font-size: 16px; /* prevents iOS zoom on focus */
+        box-sizing: border-box;
+    }
+
+    .settings-section .nav-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #saveCategories {
+        width: 100%;
+    }
+
+    /* category chips: compact, with larger handle and remove targets */
+    .categories-list {
+        gap: 0.4rem;
+    }
+
+    .category-item {
+        padding: 0 0.15rem 0 0.1rem;
+        font-size: 0.9rem;
+        min-height: 36px;
+    }
+
+    .category-item .drag-handle,
+    .category-item .delete-button {
+        width: 34px;
+        height: 34px;
+        min-height: 34px;
+        padding: 0;
+    }
+
+    .category-item .drag-handle {
+        margin-right: 0;
+    }
+
+    /* currency / start date / theme: control + full-width save */
+    .currency-selector,
+    .start-date-manager,
+    .theme-selector {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        margin: 0.5rem 0;
+    }
+
+    .start-date-manager input,
+    .currency-selector select,
+    .theme-selector select {
+        min-width: 0;
+        width: 100%;
+    }
+
+    /* import/export: equal full-width buttons */
+    .export-buttons,
+    .export-buttons .export-options,
+    .export-buttons .import-option {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 100%;
+    }
+
+    .export-buttons .nav-button {
+        width: 100%;
+        box-sizing: border-box;
+        text-align: center;
+    }
+
+    /* mapping rules */
+    .mapping-rule-form {
+        gap: 0.75rem;
+    }
+
+    /* recurring transaction forms: full-width fields, short ones paired */
+    .recurring-expense-form .form-group {
+        grid-column: 1 / -1;
+    }
+
+    .recurring-expense-form .form-group.form-group-pair {
+        grid-column: auto;
+    }
+
+    .recurring-expense-form .form-group-checkbox {
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 0.5rem;
+        align-self: end;
+        min-height: 44px;
+        padding: 0;
+    }
+
+    .recurring-expense-form .form-group-checkbox label {
+        align-self: center;
+    }
+
+    .recurring-expense-form > button[type="submit"] {
+        grid-column: 1 / -1;
+    }
+
+    /* recurring list: let the table scroll sideways instead of squeezing */
+    #recurring-expenses-list {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+/* ---------- Dashboard ---------- */
+.cashflow-value {
+    white-space: nowrap; /* keep "-A$12,558.91" on one line */
+    font-variant-numeric: tabular-nums;
+}
+
+/* legend: one baseline for name and amount, aligned numbers */
+.legend-box .legend-text {
+    align-items: baseline;
+    gap: 0.75rem;
+}
+
+.legend-box .amount {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+.legend-box .color-box {
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.legend-total {
+    margin-top: 0.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+}
+
+.legend-total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-weight: 600;
+    padding-right: 44px; /* line up with amounts above the toggle buttons */
+}
+
+.legend-total-row .amount {
+    color: var(--text-primary);
+}
+
+/* exclude/include toggle: a real hit area around the small glyph */
+.legend-toggle-btn {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    padding: 0;
+    border-radius: 6px;
+}
+
+/* desktop: keep the doughnut at the top next to a long legend */
+@media (min-width: 769px) {
+    .chart-container {
+        align-items: flex-start;
+    }
+
+    .chart-box {
+        position: sticky;
+        top: 1rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .month-navigation .nav-button,
+    #toggleExpenseFormBtn {
+        min-height: 44px;
+        min-width: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+    }
+
+    .cashflow-container {
+        gap: 0.5rem;
+        margin: 0.5rem 0 0.75rem;
+    }
+
+    .cashflow-item {
+        padding: 0.65rem 0.4rem;
+        min-width: 0;
+    }
+
+    .cashflow-label {
+        font-size: 0.75rem;
+        margin-bottom: 0.25rem;
+    }
+
+    .cashflow-value {
+        font-size: clamp(0.8rem, 3.7vw, 1.1rem);
+        letter-spacing: -0.01em;
+    }
+
+    .legend-box {
+        padding: 0.5rem 0.25rem 0.5rem 0.5rem;
+    }
+
+    .legend-item {
+        margin-bottom: 0.35rem;
+        min-height: 36px;
+    }
+
+    .legend-box .color-box {
+        margin-right: 0.75rem;
+    }
+
+    .legend-total-row {
+        padding-right: 40px;
+    }
+}
+
+/* very narrow phones: Income | Expenses on one row, Balance full width below */
+@media (max-width: 359px) {
+    .cashflow-container {
+        flex-wrap: wrap;
+    }
+
+    .cashflow-item.income,
+    .cashflow-item.expenses {
+        flex: 1 1 calc(50% - 0.25rem);
+    }
+
+    .cashflow-item.balance {
+        flex: 1 1 100%;
+    }
+}
